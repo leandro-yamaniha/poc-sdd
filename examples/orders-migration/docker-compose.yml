@@ -1,0 +1,80 @@
+#!/bin/bash
+
+# Docker Compose para Orders Service MVP
+# Rodando: PostgreSQL + Node.js app
+# Comando: docker-compose up -d (da raiz deste projeto)
+
+version: '3.9'
+
+services:
+  # Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: orders-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: orders_user
+      POSTGRES_PASSWORD: orders_password_dev # ⚠️ NUNCA usar em production
+      POSTGRES_DB: orders_db
+    ports:
+      - "5432:5432"
+    volumes:
+      # Persistir dados entre restarts
+      - orders_postgres_data:/var/lib/postgresql/data
+      # Script de inicialização (cria tabelas)
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orders_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - orders_network
+
+  # Node.js App
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orders-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Database
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: orders_user
+      DB_PASSWORD: orders_password_dev
+      DB_NAME: orders_db
+      
+      # Server
+      NODE_ENV: development
+      PORT: 3000
+      LOG_LEVEL: debug
+      
+      # Security
+      JWT_SECRET: dev_secret_do_not_use_in_production_change_me_now
+      JWT_EXPIRY: 24h
+      
+      # Rate limiting
+      RATE_LIMIT_WINDOW_MS: 60000      # 1 minute
+      RATE_LIMIT_MAX_REQUESTS: 10      # 10 requests per window
+    ports:
+      - "3000:3000"
+    volumes:
+      # Mount source code (hot reload em dev)
+      - ./src:/app/src
+      - ./tests:/app/tests
+      - ./tsconfig.json:/app/tsconfig.json
+    networks:
+      - orders_network
+    command: npm run dev  # npm run dev com nodemon
+
+volumes:
+  orders_postgres_data:
+
+networks:
+  orders_network:
+    driver: bridge

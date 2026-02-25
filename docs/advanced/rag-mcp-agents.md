@@ -121,7 +121,7 @@ CONTEXTO RELEVANTE:
 TAREFA:
 {user_request}
 
-Gere uma especificação OpenAPI 3.0 que siga os padrões observados no contexto.
+Gere uma especificação OpenAPI 3.1 que siga os padrões observados no contexto.
 """
 
 response = client.chat.completions.create(
@@ -164,7 +164,7 @@ async function generateSpec(userRequest: string) {
   const context = await retrieveContext(userRequest);
   
   const prompt = `
-Gere especificação OpenAPI 3.0 para: ${userRequest}
+Gere especificação OpenAPI 3.1 para: ${userRequest}
 
 SPECS SIMILARES EXISTENTES:
 ${context.relevantSpecs.map(s => s.content).join('\n\n')}

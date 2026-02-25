@@ -84,7 +84,7 @@ graph TD
 **O que é**: Ferramenta especializada em segurança de APIs OpenAPI.
 
 **Características**:
-- ✅ Análise de segurança de specs OpenAPI 3.0/3.1
+- ✅ Análise de segurança de specs OpenAPI 3.1+
 - ✅ 200+ verificações de segurança
 - ✅ Scores de segurança (A-F)
 - ✅ Sugestões de correção

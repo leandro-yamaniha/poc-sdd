@@ -18,7 +18,7 @@ Esta biblioteca contém prompts testados e otimizados para cada fase do Spec-Dri
 ### Prompt 1.1: Geração de Spec Completa
 
 ```
-Você é um arquiteto de APIs especializado em OpenAPI 3.0.
+Você é um arquiteto de APIs especializado em OpenAPI 3.1.
 
 CONTEXTO:
 Estou desenvolvendo [DESCRIÇÃO DO SISTEMA/DOMÍNIO].
@@ -27,7 +27,7 @@ REQUISITOS:
 [LISTAR REQUISITOS FUNCIONAIS]
 
 TAREFA:
-Crie uma especificação OpenAPI 3.0 completa que inclua:
+Crie uma especificação OpenAPI 3.1 completa que inclua:
 
 1. Metadata (info, servers)
 2. Todos os endpoints necessários com:
@@ -57,7 +57,7 @@ Tenho os seguintes requisitos de negócio:
 [COLAR REQUISITOS EM LINGUAGEM NATURAL]
 """
 
-Converta isso em uma especificação OpenAPI 3.0, identificando:
+Converta isso em uma especificação OpenAPI 3.1, identificando:
 1. Recursos (substantivos) → endpoints
 2. Ações (verbos) → métodos HTTP
 3. Regras de negócio → validações nos schemas
@@ -594,7 +594,7 @@ Siga formato Keep a Changelog.
 ### Conversão: Postman → OpenAPI
 
 ```
-Converta esta Postman Collection para OpenAPI 3.0:
+Converta esta Postman Collection para OpenAPI 3.1:
 
 """json
 [COLAR COLLECTION]
@@ -610,10 +610,10 @@ Extraia:
 Gere spec OpenAPI válida e completa.
 ```
 
-### Conversão: Swagger 2.0 → OpenAPI 3.0
+### Conversão: Swagger 2.0 → OpenAPI 3.1
 
 ```
-Migre esta spec Swagger 2.0 para OpenAPI 3.0:
+Migre esta spec Swagger 2.0 para OpenAPI 3.1:
 
 """yaml
 [COLAR SWAGGER 2.0]

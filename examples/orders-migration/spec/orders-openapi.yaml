@@ -1,0 +1,476 @@
+openapi: 3.1.0
+info:
+  title: Orders Service API
+  description: |
+    API REST para gerenciar pedidos. Migração de PHP legado para Node.js com segurança integrada.
+    
+    ## Mudanças Recentes
+    - v1.0.0 (2026-02-25): Versão inicial (3 operações: create, get, list)
+    
+    ## Roadmap Futuro
+    - v2.0: Webhooks, refunds, payment integration
+    - v3.0: AsyncAPI para eventos, GraphQL optional
+  version: 1.0.0
+  contact:
+    name: SDD Documentation Team
+    url: https://github.com/poc-sdd
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+
+servers:
+  - url: https://api.example.com/v1
+    description: Production
+  - url: http://localhost:3000/v1
+    description: Local development (docker-compose)
+
+paths:
+  /orders:
+    post:
+      operationId: createOrder
+      summary: Criar novo pedido
+      description: |
+        Cria um novo pedido no sistema.
+        
+        **Segurança**:
+        - Requer JWT token com escopo `orders:write`
+        - customerId não pode ser alterado (vem do token)
+      tags:
+        - Orders
+      security:
+        - BearerAuth:
+            - orders:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrderRequest'
+            examples:
+              simple:
+                summary: Pedido simplificado
+                value:
+                  customerId: "550e8400-e29b-41d4-a716-446655440000"
+                  items:
+                    - productId: "p123"
+                      quantity: 2
+                      pricePerUnit: 99.99
+                    - productId: "p456"
+                      quantity: 1
+                      pricePerUnit: 49.99
+      responses:
+        "201":
+          description: Pedido criado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              examples:
+                created:
+                  summary: Novo pedido
+                  value:
+                    id: "ord-550e8400-e29b-41d4-a716-446655440000"
+                    customerId: "550e8400-e29b-41d4-a716-446655440000"
+                    status: "pending"
+                    total: 249.97
+                    items:
+                      - productId: "p123"
+                        quantity: 2
+                        pricePerUnit: 99.99
+                        subtotal: 199.98
+                      - productId: "p456"
+                        quantity: 1
+                        pricePerUnit: 49.99
+                        subtotal: 49.99
+                    createdAt: "2026-02-25T10:30:00Z"
+        "400":
+          description: Validação falhou
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                emptyItems:
+                  summary: Items vazio
+                  value:
+                    code: VALIDATION_ERROR
+                    message: Items cannot be empty
+                    path: /items
+        "401":
+          description: Não autenticado (sem JWT)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Não autorizado (escopo insuficiente)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "429":
+          description: Rate limit excedido
+          headers:
+            RateLimit-Limit:
+              schema:
+                type: integer
+              description: Máximo de requisições permitidas
+            RateLimit-Remaining:
+              schema:
+                type: integer
+              description: Requisições restantes
+            RateLimit-Reset:
+              schema:
+                type: integer
+              description: Timestamp quando limite é resetado
+
+    get:
+      operationId: listOrders
+      summary: Listar pedidos do usuário
+      description: |
+        Lista pedidos do usuário autenticado com suporte a paginação e filtro.
+        
+        **Comportamento**:
+        - Users comuns veem apenas seus próprios pedidos
+        - Admins veem todos
+        - Resultados ordenados por `createdAt` DESC (mais novo primeiro)
+      tags:
+        - Orders
+      security:
+        - BearerAuth:
+            - orders:read
+      parameters:
+        - name: limit
+          in: query
+          description: Quantidade de resultados (máximo 100)
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          description: Offset para paginação (0-indexed)
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+        - name: status
+          in: query
+          description: Filtrar por status do pedido
+          schema:
+            type: string
+            enum: ["pending", "confirmed", "shipped", "delivered"]
+      responses:
+        "200":
+          description: Lista de pedidos
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                  - totalCount
+                  - limit
+                  - offset
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Order'
+                  totalCount:
+                    type: integer
+                    description: Total de pedidos sem considerar paginação
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+              examples:
+                success:
+                  summary: Lista com 2 pedidos
+                  value:
+                    data:
+                      - id: "ord-1"
+                        customerId: "550e8400-e29b-41d4-a716-446655440000"
+                        status: "pending"
+                        total: 249.97
+                        items: []
+                        createdAt: "2026-02-25T10:30:00Z"
+                      - id: "ord-2"
+                        customerId: "550e8400-e29b-41d4-a716-446655440000"
+                        status: "confirmed"
+                        total: 99.99
+                        items: []
+                        createdAt: "2026-02-24T14:15:00Z"
+                    totalCount: 42
+                    limit: 20
+                    offset: 0
+        "400":
+          description: Parâmetro inválido (ex: limit > 100)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "401":
+          description: Não autenticado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /orders/{orderId}:
+    get:
+      operationId: getOrder
+      summary: Obter detalhes do pedido
+      description: |
+        Retorna informações completas de um pedido.
+        
+        **Autorização**:
+        - User comum: só pode acessar seus próprios pedidos
+        - Admin: acessa qualquer pedido
+      tags:
+        - Orders
+      security:
+        - BearerAuth:
+            - orders:read
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          description: UUID do pedido
+          schema:
+            type: string
+            format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        "200":
+          description: Detalhes do pedido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+              examples:
+                success:
+                  summary: Pedido encontrado
+                  value:
+                    id: "ord-550e8400-e29b-41d4-a716-446655440000"
+                    customerId: "550e8400-e29b-41d4-a716-446655440000"
+                    status: "confirmed"
+                    total: 249.97
+                    items:
+                      - productId: "p123"
+                        quantity: 2
+                        pricePerUnit: 99.99
+                        subtotal: 199.98
+                      - productId: "p456"
+                        quantity: 1
+                        pricePerUnit: 49.99
+                        subtotal: 49.99
+                    createdAt: "2026-02-25T10:30:00Z"
+        "401":
+          description: Não autenticado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        "403":
+          description: Acesso negado (pedido de outro usuário)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                forbidden:
+                  summary: Não tem permissão
+                  value:
+                    code: AUTHORIZATION_ERROR
+                    message: You do not have access to this order
+        "404":
+          description: Pedido não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                notFound:
+                  summary: Pedido não existe
+                  value:
+                    code: NOT_FOUND
+                    message: Order not found
+
+components:
+  schemas:
+    Order:
+      type: object
+      required:
+        - id
+        - customerId
+        - status
+        - total
+        - items
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Identificador único do pedido
+        customerId:
+          type: string
+          format: uuid
+          description: ID do cliente proprietário do pedido
+        status:
+          type: string
+          enum: ["pending", "confirmed", "shipped", "delivered"]
+          default: "pending"
+          description: |
+            Estado atual do pedido.
+            - `pending`: Criado, aguardando confirmação
+            - `confirmed`: Confirmado pelo cliente
+            - `shipped`: Saiu do armazém
+            - `delivered`: Entregue
+        total:
+          type: number
+          format: double
+          description: Valor total do pedido (soma de todos items)
+          example: 249.97
+          minimum: 0.01
+        items:
+          type: array
+          description: Itens (produtos) do pedido
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/OrderItem'
+        createdAt:
+          type: string
+          format: date-time
+          description: Data/hora de criação do pedido (ISO 8601)
+        updatedAt:
+          type: string
+          format: date-time
+          description: Data/hora da última atualização (opcional)
+
+    OrderItem:
+      type: object
+      required:
+        - productId
+        - quantity
+        - pricePerUnit
+        - subtotal
+      properties:
+        productId:
+          type: string
+          description: ID do produto
+          example: "p123"
+        quantity:
+          type: integer
+          minimum: 1
+          description: Quantidade deste produto no pedido
+          example: 2
+        pricePerUnit:
+          type: number
+          format: double
+          minimum: 0.01
+          description: Preço unitário do produto
+          example: 99.99
+        subtotal:
+          type: number
+          format: double
+          minimum: 0.01
+          description: Subtotal (quantity × pricePerUnit)
+          example: 199.98
+
+    CreateOrderRequest:
+      type: object
+      required:
+        - customerId
+        - items
+      properties:
+        customerId:
+          type: string
+          format: uuid
+          description: ID do cliente (vem do JWT token)
+        items:
+          type: array
+          minItems: 1
+          description: Itens a incluir no pedido
+          items:
+            type: object
+            required:
+              - productId
+              - quantity
+              - pricePerUnit
+            properties:
+              productId:
+                type: string
+                description: ID do produto
+              quantity:
+                type: integer
+                minimum: 1
+                description: Quantidade
+              pricePerUnit:
+                type: number
+                format: double
+                minimum: 0.01
+                description: Preço unitário
+
+    ErrorResponse:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: |
+            Código de erro estruturado
+            - `VALIDATION_ERROR`: Entrada inválida (400)
+            - `AUTHENTICATION_ERROR`: Sem JWT válido (401)
+            - `AUTHORIZATION_ERROR`: Sem escopo necessário (403)
+            - `NOT_FOUND`: Recurso não existe (404)
+            - `RATE_LIMIT_EXCEEDED`: Rate limit (429)
+            - `INTERNAL_ERROR`: Erro do servidor (500)
+          enum:
+            - VALIDATION_ERROR
+            - AUTHENTICATION_ERROR
+            - AUTHORIZATION_ERROR
+            - NOT_FOUND
+            - RATE_LIMIT_EXCEEDED
+            - INTERNAL_ERROR
+        message:
+          type: string
+          description: Mensagem legível do erro
+        path:
+          type: string
+          description: Campo que falhou validação (se aplicável)
+        timestamp:
+          type: string
+          format: date-time
+          description: Quando o erro ocorreu
+        traceId:
+          type: string
+          description: ID para correlacionar logs (debugging)
+
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JSON Web Token (JWT) via Authorization header.
+        
+        **Formato**: `Authorization: Bearer <token>`
+        
+        **Payload esperado**:
+        ```json
+        {
+          "customerId": "550e8400-e29b-41d4-a716-446655440000",
+          "scopes": ["orders:read", "orders:write"],
+          "iat": 1703084400,
+          "exp": 1703170800
+        }
+        ```
+        
+        **Escopos**:
+        - `orders:read`: Ler pedidos
+        - `orders:write`: Criar/atualizar pedidos
+        - `admin`: Permissões administrativas

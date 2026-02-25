@@ -65,7 +65,7 @@ Antes de executar comandos ou scripts sugeridos por IA:
 
 Para scripts de migração ou infra, siga também:
 
-- [`docs/sdd-migration-guide.md`](sdd-migration-guide.md)
+- [`docs/sdd-migration-guide.md`](../migration/sdd-migration-guide.md)
 
 ---
 

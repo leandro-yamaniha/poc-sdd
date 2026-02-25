@@ -274,6 +274,6 @@ Passos:
 ## Conexão com outros documentos
 
 - [`docs/windsurf-sdd-guide.md`](windsurf-sdd-guide.md) – Guia geral de uso do Windsurf com SDD
-- [`docs/ai-ides-comparison.md`](ai-ides-comparison.md) – Comparativo de ferramentas de IA
-- [`docs/sdd-migration-guide.md`](sdd-migration-guide.md) – Guia de migração orientada a SDD
-- [`docs/ai-usage-policy.md`](ai-usage-policy.md) – Política de uso seguro de IA
+- [`docs/ai-ides-comparison.md`](../ai-ides-comparison.md) – Comparativo de ferramentas de IA
+- [`docs/sdd-migration-guide.md`](../../migration/sdd-migration-guide.md) – Guia de migração orientada a SDD
+- [`docs/ai-usage-policy.md`](../../security/ai-usage-policy.md) – Política de uso seguro de IA

@@ -1,0 +1,395 @@
+# GraphQL Product Catalog Schema
+# 
+# Example GraphQL specification (Schema Definition Language - SDL)
+#
+# Format: GraphQL (query language, flexible data fetching)
+# Use when: Complex nested queries, mobile-optimized, rapid UI changes
+# Example domain: Product catalog with reviews
+# Protocol: HTTP POST /graphql (JSON request body)
+
+"""
+Product Catalog API - GraphQL Schema
+Demonstrates:
+- Type definitions (scalar, object, enum)
+- Queries (read operations)
+- Mutations (write operations)
+- Subscriptions (real-time updates)
+- Relationships & nesting
+"""
+
+scalar DateTime
+scalar UUID
+scalar JSON
+
+enum ProductStatus {
+  """Published and available for purchase"""
+  ACTIVE
+
+  """Hidden from search, but queryable by ID"""
+  ARCHIVED
+
+  """Not yet available"""
+  COMING_SOON
+
+  """Temporarily out of stock"""
+  OUT_OF_STOCK
+}
+
+enum ReviewRating {
+  ONE_STAR
+  TWO_STARS
+  THREE_STARS
+  FOUR_STARS
+  FIVE_STARS
+}
+
+enum SortOrder {
+  ASC
+  DESC
+}
+
+"""
+Product type - represents a catalog item
+"""
+type Product {
+  """Unique product ID (UUID)"""
+  id: UUID!
+
+  """Product name"""
+  name: String!
+
+  """Long description"""
+  description: String
+
+  """SKU (Stock Keeping Unit) - merchant identifier"""
+  sku: String!
+
+  """Price in USD cents (to avoid float rounding)"""
+  priceUsd: Int!
+
+  """Currency (default USD, for future multi-currency support)"""
+  currency: String!
+
+  """Current availability status"""
+  status: ProductStatus!
+
+  """Inventory count"""
+  stockQuantity: Int!
+
+  """Is this product available to purchase?"""
+  isAvailable: Boolean!
+
+  """Product images (URLs)"""
+  images: [Image!]!
+
+  """Related/similar products"""
+  relatedProducts(limit: Int = 5): [Product!]!
+
+  """Customer reviews"""
+  reviews(first: Int = 10, after: String, sortBy: SortOrder = DESC): ReviewConnection!
+
+  """Average rating (1-5 stars)"""
+  averageRating: Float!
+
+  """Total review count"""
+  reviewCount: Int!
+
+  """Product category"""
+  category: Category
+
+  """When this product was created"""
+  createdAt: DateTime!
+
+  """When this product was last updated"""
+  updatedAt: DateTime!
+}
+
+"""
+Image type - product media
+"""
+type Image {
+  id: UUID!
+  url: String!
+  width: Int
+  height: Int
+  alt: String
+  isPrimary: Boolean!
+}
+
+"""
+Category type - product classification
+"""
+type Category {
+  id: UUID!
+  name: String!
+  description: String
+  parentCategory: Category
+  products(limit: Int = 20): [Product!]!
+}
+
+"""
+Review type - customer feedback
+"""
+type Review {
+  id: UUID!
+  productId: UUID!
+  author: User!
+  rating: ReviewRating!
+  title: String!
+  content: String!
+  verified: Boolean!
+  """Helpful vote count"""
+  helpfulCount: Int!
+  """When review was published"""
+  createdAt: DateTime!
+}
+
+"""
+ReviewConnection - pagination helper for reviews
+"""
+type ReviewConnection {
+  edges: [ReviewEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type ReviewEdge {
+  node: Review!
+  cursor: String!
+}
+
+"""
+PageInfo - pagination metadata (Relay cursor pattern)
+"""
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  startCursor: String
+  endCursor: String
+}
+
+"""
+User type - customer who reviews/purchases
+"""
+type User {
+  id: UUID!
+  name: String!
+  email: String
+  avatar: String
+  reviewCount: Int!
+}
+
+"""
+Order type - customer purchase
+"""
+type Order {
+  id: UUID!
+  customerId: UUID!
+  items: [OrderItem!]!
+  total: Int!
+  status: String!
+  createdAt: DateTime!
+}
+
+"""
+OrderItem - child of Order
+"""
+type OrderItem {
+  product: Product!
+  quantity: Int!
+  price: Int!
+}
+
+"""
+Query root - read operations (no side effects)
+"""
+type Query {
+  """
+  Get single product by ID
+  """
+  product(id: UUID!): Product
+
+  """
+  Search/filter products
+  """
+  products(
+    """Search term (name, description, SKU)"""
+    query: String
+    """Filter by status"""
+    status: ProductStatus
+    """Filter by category ID"""
+    categoryId: UUID
+    """Pagination: limit"""
+    first: Int = 20
+    """Pagination: cursor"""
+    after: String
+    """Sort field"""
+    sortBy: String = "createdAt"
+    """Sort order"""
+    sortOrder: SortOrder = DESC
+  ): ProductConnection!
+
+  """
+  Get product categories
+  """
+  categories: [Category!]!
+
+  """
+  Get single review
+  """
+  review(id: UUID!): Review
+
+  """
+  Get current authenticated user
+  """
+  me: User
+
+  """
+  Get order details
+  """
+  order(id: UUID!): Order
+}
+
+"""
+ProductConnection - pagination helper for products
+Follows Relay cursor-based pagination (scalable for large datasets)
+"""
+type ProductConnection {
+  edges: [ProductEdge!]!
+  pageInfo: PageInfo!
+  totalCount: Int!
+}
+
+type ProductEdge {
+  node: Product!
+  cursor: String!
+}
+
+"""
+Mutation root - write operations (side effects)
+"""
+type Mutation {
+  """
+  Create a product (admin only)
+  """
+  createProduct(input: CreateProductInput!): ProductPayload!
+
+  """
+  Update product details
+  """
+  updateProduct(id: UUID!, input: UpdateProductInput!): ProductPayload!
+
+  """
+  Delete a product (soft delete)
+  """
+  deleteProduct(id: UUID!): DeletePayload!
+
+  """
+  Create a review
+  Requires authentication
+  """
+  createReview(productId: UUID!, input: CreateReviewInput!): ReviewPayload!
+
+  """
+  Create an order
+  """
+  createOrder(input: CreateOrderInput!): OrderPayload!
+}
+
+"""
+Input types (for mutations)
+"""
+input CreateProductInput {
+  name: String!
+  description: String
+  sku: String!
+  priceUsd: Int!
+  stockQuantity: Int!
+  categoryId: UUID
+  images: [ImageInput!]
+}
+
+input UpdateProductInput {
+  name: String
+  description: String
+  priceUsd: Int
+  stockQuantity: Int
+  status: ProductStatus
+}
+
+input ImageInput {
+  url: String!
+  alt: String
+  isPrimary: Boolean = false
+}
+
+input CreateReviewInput {
+  rating: ReviewRating!
+  title: String!
+  content: String!
+}
+
+input CreateOrderInput {
+  items: [OrderItemInput!]!
+}
+
+input OrderItemInput {
+  productId: UUID!
+  quantity: Int!
+}
+
+"""
+Payload types (mutation responses)
+Success/error wrapper pattern
+"""
+type ProductPayload {
+  success: Boolean!
+  product: Product
+  errors: [String!]
+}
+
+type ReviewPayload {
+  success: Boolean!
+  review: Review
+  errors: [String!]
+}
+
+type OrderPayload {
+  success: Boolean!
+  order: Order
+  errors: [String!]
+}
+
+type DeletePayload {
+  success: Boolean!
+  message: String
+}
+
+"""
+Subscription root - real-time updates (WebSocket)
+"""
+type Subscription {
+  """
+  Subscribe to product stock changes
+  """
+  productStockChanged(productId: UUID!): Product!
+
+  """
+  Subscribe to new reviews for a product
+  """
+  newReview(productId: UUID!): Review!
+
+  """
+  Subscribe to order status updates
+  """
+  orderStatusChanged(orderId: UUID!): Order!
+}
+
+"""
+Schema root - required by GraphQL
+"""
+schema {
+  query: Query
+  mutation: Mutation
+  subscription: Subscription
+}

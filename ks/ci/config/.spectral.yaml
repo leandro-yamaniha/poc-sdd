@@ -1,0 +1,253 @@
+# Spectral Configuration for OpenAPI 3.1+ Specs
+# Purpose: Lint and validate OpenAPI/AsyncAPI specs following SDD best practices
+# Usage: spectral lint specs/*.yaml
+
+extends:
+  - "spectral:oas"
+  - "spectral:asyncapi"
+
+rules:
+  # ============================================================================
+  # SCHEMA VALIDATION
+  # ============================================================================
+  oas3-schema: error
+  asyncapi2-schema: error
+  
+  # ============================================================================
+  # API INFORMATION RULES
+  # ============================================================================
+  info-contact:
+    description: "API must have contact information"
+    severity: warn
+    given: "$.info"
+    then:
+      field: contact
+      function: truthy
+
+  info-description:
+    description: "API must have description"
+    severity: warn
+    given: "$.info"
+    then:
+      field: description
+      function: truthy
+
+  info-license:
+    description: "API should have license information"
+    severity: warn
+    given: "$.info"
+    then:
+      field: license
+      function: truthy
+
+  # ============================================================================
+  # SERVERS
+  # ============================================================================
+  oas3-api-servers:
+    description: "OpenAPI must have at least one server"
+    severity: error
+    given: "$"
+    then:
+      field: servers
+      function: truthy
+
+  oas3-server-trailing-slash:
+    description: "Server URL should not have trailing slash"
+    severity: error
+    given: "$.servers[*].url"
+    then:
+      function: pattern
+      functionOptions:
+        notMatch: "/$"
+
+  # ============================================================================
+  # TAGS
+  # ============================================================================
+  openapi-tags:
+    description: "OpenAPI should have tags defined"
+    severity: warn
+    given: "$"
+    then:
+      field: tags
+      function: truthy
+
+  operation-tags:
+    description: "Operations should have tags"
+    severity: warn
+    given: "$.paths[*][*]"
+    then:
+      field: tags
+      function: truthy
+
+  # ============================================================================
+  # OPERATIONS
+  # ============================================================================
+  operation-operationId:
+    description: "Operations must have operationId"
+    severity: error
+    given: "$.paths[*][*]"
+    then:
+      field: operationId
+      function: truthy
+
+  operation-description:
+    description: "Operations should have description"
+    severity: warn
+    given: "$.paths[*][*]"
+    then:
+      field: description
+      function: truthy
+
+  operation-summary:
+    description: "Operations should have summary"
+    severity: warn
+    given: "$.paths[*][*]"
+    then:
+      field: summary
+      function: truthy
+
+  # ============================================================================
+  # SECURITY
+  # ============================================================================
+  operation-security-defined:
+    description: "Operations must have security defined (global or local)"
+    severity: error
+    given: "$.paths[*][*]"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          oneOf:
+            - required: ["security"]
+            - not:
+                required: ["security"]
+              properties:
+                deprecated:
+                  const: true
+
+  # ============================================================================
+  # PARAMETERS
+  # ============================================================================
+  path-params:
+    description: "Path parameters must be defined in parameters"
+    severity: error
+    given: "$.paths.*~"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^[^{}]*({[a-zA-Z0-9_]+}[^{}]*)*$"
+
+  # ============================================================================
+  # RESPONSES
+  # ============================================================================
+  operation-success-response:
+    description: "Operations must have at least one success response (2xx)"
+    severity: error
+    given: "$.paths[*][*].responses"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          properties:
+            "200": {}
+            "201": {}
+            "202": {}
+            "203": {}
+            "204": {}
+          anyOf:
+            - required: ["200"]
+            - required: ["201"]
+            - required: ["202"]
+            - required: ["203"]
+            - required: ["204"]
+
+  # ============================================================================
+  # SCHEMAS
+  # ============================================================================
+  typed-enum:
+    description: "Enum should have type specified"
+    severity: warn
+    given: "$..enum"
+    then:
+      function: truthy
+
+  no-$ref-siblings:
+    description: "$ref cannot be placed next to other properties"
+    severity: error
+    given: "$..[?(@.$ref)]"
+    then:
+      function: schema
+      functionOptions:
+        schema:
+          type: object
+          maxProperties: 1
+
+  # ============================================================================
+  # CUSTOM SDD RULES
+  # ============================================================================
+  sdd-semantic-versioning:
+    description: "API version should follow semantic versioning"
+    severity: warn
+    given: "$.info.version"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^\\d+\\.\\d+\\.\\d+(-[a-zA-Z0-9.]+)?(\\+[a-zA-Z0-9.]+)?$"
+
+  sdd-no-generic-errors:
+    description: "Avoid generic error responses, define specific error schemas"
+    severity: warn
+    given: "$.paths[*][*].responses[4-5][0-9][0-9].content.application/json.schema"
+    then:
+      function: truthy
+
+  sdd-request-body-description:
+    description: "Request bodies should have descriptions"
+    severity: warn
+    given: "$.paths[*][*].requestBody"
+    then:
+      field: description
+      function: truthy
+
+  sdd-response-description:
+    description: "Responses must have descriptions"
+    severity: error
+    given: "$.paths[*][*].responses[*]"
+    then:
+      field: description
+      function: truthy
+
+  sdd-schema-description:
+    description: "Schemas should have descriptions"
+    severity: warn
+    given: "$.components.schemas[*]"
+    then:
+      field: description
+      function: truthy
+
+  sdd-property-description:
+    description: "Schema properties should have descriptions"
+    severity: hint
+    given: "$.components.schemas[*].properties[*]"
+    then:
+      field: description
+      function: truthy
+
+  sdd-consistent-naming:
+    description: "Schema names should use PascalCase"
+    severity: warn
+    given: "$.components.schemas.*~"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^[A-Z][a-zA-Z0-9]*$"
+
+  sdd-operation-id-naming:
+    description: "OperationId should use camelCase"
+    severity: warn
+    given: "$.paths[*][*].operationId"
+    then:
+      function: pattern
+      functionOptions:
+        match: "^[a-z][a-zA-Z0-9]*$"

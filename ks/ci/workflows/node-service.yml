@@ -1,0 +1,387 @@
+# CI/CD Workflow for Node.js Service (SDD)
+#
+# Stack: Node.js 20 LTS, TypeScript, Express.js, Jest
+# Principles: Spec-First, Multi-Layer Security, Contract Testing
+#
+# Usage:
+#   1. Copy to .github/workflows/ci.yml
+#   2. Configure secrets: SONAR_TOKEN, SNYK_TOKEN, DOCKER_USERNAME, DOCKER_PASSWORD
+#   3. Customize service name and environment variables
+
+name: Node.js Service CI/CD
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+      - develop
+
+env:
+  NODE_VERSION: '20'
+  SERVICE_NAME: 'my-service'  # ⚠️ CUSTOMIZE: Change to your service name
+  DOCKER_REGISTRY: 'docker.io'  # ⚠️ CUSTOMIZE: Change to your registry (e.g., ghcr.io)
+
+jobs:
+  # ============================================================================
+  # LAYER 1: SPEC VALIDATION (Design-First Principle)
+  # ============================================================================
+  spec-validation:
+    name: 🔍 Spec Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install Spectral
+        run: npm install -g @stoplight/spectral-cli
+
+      - name: Validate OpenAPI specs with Spectral
+        run: |
+          if [ -d "specs" ]; then
+            spectral lint specs/*.yaml --fail-severity warn
+          else
+            echo "⚠️  No specs/ directory found. Skipping spec validation."
+          fi
+
+      - name: Install 42Crunch Audit
+        run: npm install -g @42crunch/api-security-audit
+
+      - name: Security audit specs with 42Crunch
+        run: |
+          if [ -d "specs" ]; then
+            for spec in specs/*.yaml specs/*.yml; do
+              if [ -f "$spec" ]; then
+                echo "🔐 Auditing $spec..."
+                audit-api "$spec" --min-score 70 || echo "⚠️  Security score below 70 for $spec"
+              fi
+            done
+          else
+            echo "⚠️  No specs found. Skipping security audit."
+          fi
+
+  # ============================================================================
+  # LAYER 2: CODE QUALITY & LINTING
+  # ============================================================================
+  code-quality:
+    name: 📝 Code Quality
+    runs-on: ubuntu-latest
+    needs: spec-validation
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+        continue-on-error: false
+
+      - name: Run Prettier check
+        run: npm run format:check || echo "⚠️  Formatting issues detected"
+        continue-on-error: true
+
+      - name: TypeScript type check
+        run: npm run type-check || npx tsc --noEmit
+        continue-on-error: false
+
+  # ============================================================================
+  # LAYER 3: UNIT TESTS
+  # ============================================================================
+  unit-tests:
+    name: 🧪 Unit Tests
+    runs-on: ubuntu-latest
+    needs: code-quality
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests with coverage
+        run: npm run test:unit -- --coverage
+        env:
+          NODE_ENV: test
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v3
+        with:
+          files: ./coverage/lcov.info
+          flags: unittests
+          name: unit-tests-coverage
+
+  # ============================================================================
+  # LAYER 4: INTEGRATION TESTS
+  # ============================================================================
+  integration-tests:
+    name: 🔗 Integration Tests
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run integration tests
+        run: npm run test:integration
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://test:test@localhost:5432/testdb
+
+  # ============================================================================
+  # LAYER 5: CONTRACT TESTS (SDD Critical)
+  # ============================================================================
+  contract-tests:
+    name: 📋 Contract Tests
+    runs-on: ubuntu-latest
+    needs: integration-tests
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start service
+        run: |
+          npm run build
+          npm run start &
+          sleep 5
+        env:
+          NODE_ENV: test
+          PORT: 3000
+
+      - name: Install Dredd
+        run: npm install -g dredd
+
+      - name: Run Dredd contract tests
+        run: |
+          if [ -f "specs/api.yaml" ]; then
+            dredd specs/api.yaml http://localhost:3000 || echo "⚠️  Contract tests failed"
+          else
+            echo "⚠️  No specs/api.yaml found. Skipping contract tests."
+          fi
+
+  # ============================================================================
+  # LAYER 6: SAST (Static Application Security Testing)
+  # ============================================================================
+  sast:
+    name: 🔒 SAST Security Scan
+    runs-on: ubuntu-latest
+    needs: code-quality
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for better analysis
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run Semgrep
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: >-
+            p/security-audit
+            p/owasp-top-ten
+            p/nodejs
+
+      - name: SonarCloud Scan
+        uses: SonarSource/sonarcloud-github-action@master
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.projectKey=${{ github.repository_owner }}_${{ env.SERVICE_NAME }}
+            -Dsonar.organization=${{ github.repository_owner }}
+            -Dsonar.sources=src
+            -Dsonar.tests=tests
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info
+
+  # ============================================================================
+  # LAYER 7: SCA (Software Composition Analysis - Dependency Security)
+  # ============================================================================
+  dependency-security:
+    name: 📦 Dependency Security
+    runs-on: ubuntu-latest
+    needs: code-quality
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Run npm audit
+        run: npm audit --audit-level=moderate
+        continue-on-error: true
+
+      - name: Snyk Security Scan
+        uses: snyk/actions/node@master
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          command: test
+          args: --severity-threshold=high
+
+  # ============================================================================
+  # LAYER 8: SECRET DETECTION
+  # ============================================================================
+  secret-detection:
+    name: 🔑 Secret Detection
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: TruffleHog Secret Scan
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: ${{ github.event.repository.default_branch }}
+          head: HEAD
+          extra_args: --debug --only-verified
+
+  # ============================================================================
+  # LAYER 9: BUILD DOCKER IMAGE
+  # ============================================================================
+  build:
+    name: 🐳 Build Docker Image
+    runs-on: ubuntu-latest
+    needs: [unit-tests, integration-tests, sast, dependency-security]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.DOCKER_REGISTRY }}
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.DOCKER_REGISTRY }}/${{ secrets.DOCKER_USERNAME }}/${{ env.SERVICE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix={{branch}}-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=${{ env.DOCKER_REGISTRY }}/${{ secrets.DOCKER_USERNAME }}/${{ env.SERVICE_NAME }}:buildcache
+          cache-to: type=registry,ref=${{ env.DOCKER_REGISTRY }}/${{ secrets.DOCKER_USERNAME }}/${{ env.SERVICE_NAME }}:buildcache,mode=max
+
+  # ============================================================================
+  # LAYER 10: DEPLOY (Example - Customize for your infrastructure)
+  # ============================================================================
+  deploy-staging:
+    name: 🚀 Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/develop'
+    environment:
+      name: staging
+      url: https://staging.example.com  # ⚠️ CUSTOMIZE
+    steps:
+      - name: Deploy to Staging
+        run: |
+          echo "🚀 Deploying to staging environment..."
+          # ⚠️ CUSTOMIZE: Add your deployment commands here
+          # Examples:
+          # - kubectl apply -f k8s/staging/
+          # - helm upgrade --install my-service ./charts/my-service
+          # - aws ecs update-service --cluster staging --service my-service
+          # - terraform apply -var-file=staging.tfvars
+
+  deploy-production:
+    name: 🚀 Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: production
+      url: https://api.example.com  # ⚠️ CUSTOMIZE
+    steps:
+      - name: Deploy to Production
+        run: |
+          echo "🚀 Deploying to production environment..."
+          # ⚠️ CUSTOMIZE: Add your deployment commands here

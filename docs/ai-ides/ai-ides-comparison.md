@@ -68,7 +68,7 @@ Para guia mais detalhado de uso de SDD em IDEs, ver:
 
 Para detalhes específicos de uso com SDD, consulte:
 
-- [`docs/windsurf-sdd-guide.md`](windsurf-sdd-guide.md)
+- [`docs/windsurf-sdd-guide.md`](windsurf/windsurf-sdd-guide.md)
 
 ---
 
@@ -89,8 +89,8 @@ Para detalhes específicos de uso com SDD, consulte:
 
 Para docs específicos:
 
-- [`docs/github-copilot-sdd-guide.md`](github-copilot-sdd-guide.md)
-- [`docs/github-copilot-web-guide.md`](github-copilot-web-guide.md)
+- [`docs/github-copilot-sdd-guide.md`](copilot/github-copilot-sdd-guide.md)
+- [`docs/github-copilot-web-guide.md`](copilot/github-copilot-web-guide.md)
 
 ---
 
@@ -113,7 +113,7 @@ Para docs específicos:
 
 Para mais detalhes:
 
-- [`docs/devin-sdd-guide.md`](devin-sdd-guide.md)
+- [`docs/devin-sdd-guide.md`](devin/devin-sdd-guide.md)
 
 ---
 
@@ -135,7 +135,7 @@ Para mais detalhes:
 
 Para guia específico:
 
-- [`docs/claude-sonnet-sdd-guide.md`](claude-sonnet-sdd-guide.md)
+- [`docs/claude-sonnet-sdd-guide.md`](claude/claude-sonnet-sdd-guide.md)
 
 ---
 
@@ -365,7 +365,7 @@ O Windsurf tem suporte nativo a **workflows** (sequências automáticas de açõ
 | Orquestração multi-arquivo | ✅ Sim | ✅ Composer | ⚠️ Parcial | ✅ Sim | ❌ Não |
 
 Para detalhes sobre workflows no Windsurf, veja:
-- [`docs/windsurf-workflows.md`](windsurf-workflows.md)
+- [`docs/windsurf-workflows.md`](windsurf/windsurf-workflows.md)
 
 ---
 

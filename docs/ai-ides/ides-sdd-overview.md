@@ -10,11 +10,11 @@ Este guia reúne os **princípios comuns** de uso de **Spec-Driven Development (
 
 Os detalhes específicos por ferramenta estão em:
 
-- [Guia: SDD com Windsurf](windsurf-sdd-guide.md)
-- [Guia: SDD com Cursor](cursor-sdd-guide.md)
-- [Guia: SDD com GitHub Copilot](github-copilot-sdd-guide.md)
- - [Guia: SDD com Devin](devin-sdd-guide.md)
- - [Guia: SDD com Claude Sonnet](claude-sonnet-sdd-guide.md)
+- [Guia: SDD com Windsurf](windsurf/windsurf-sdd-guide.md)
+- [Guia: SDD com Cursor](cursor/cursor-sdd-guide.md)
+- [Guia: SDD com GitHub Copilot](copilot/github-copilot-sdd-guide.md)
+- [Guia: SDD com Devin](devin/devin-sdd-guide.md)
+- [Guia: SDD com Claude Sonnet](claude/claude-sonnet-sdd-guide.md)
 
 ---
 
@@ -42,7 +42,7 @@ Os detalhes específicos por ferramenta estão em:
      - Testes (unitários, integração, contrato).
      - Linters/formatters.
      - SAST/SCA e outras ferramentas de AppSec, quando aplicável.
-   - Isso é crucial em migrações de stack (ver [Guia de Migração Orientada a SDD](sdd-migration-guide.md)).
+  - Isso é crucial em migrações de stack (ver [Guia de Migração Orientada a SDD](../migration/sdd-migration-guide.md)).
 
 5. **Transparência e rastreabilidade**
    - Preferir mudanças em que seja claro:

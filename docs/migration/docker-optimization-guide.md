@@ -45,7 +45,7 @@ CI=true dive build -t my-app:latest .
 **Interface**:
 ```
 ┌─ Layers ──────────────────────────────────────┐
-│ ● FROM node:18-alpine          +150MB         │
+│ ● FROM node:20-alpine          +140MB         │
 │ ● COPY package*.json ./        +2KB           │
 │ ● RUN npm ci                   +80MB          │
 │ ● COPY . .                     +5MB           │
@@ -301,7 +301,7 @@ syft my-app:latest -o json | grype
 
 **Cada instrução cria um layer**:
 ```dockerfile
-FROM node:18-alpine        # Layer 1: 150MB
+FROM node:20-alpine        # Layer 1: 140MB (Node 20 LTS, recommended)
 WORKDIR /app               # Layer 2: 0MB (metadata)
 COPY package*.json ./      # Layer 3: 2KB
 RUN npm ci                 # Layer 4: 80MB
@@ -309,7 +309,7 @@ COPY . .                   # Layer 5: 5MB
 RUN npm run build          # Layer 6: 10MB
 ```
 
-**Total**: 6 layers, ~245MB
+**Total**: 6 layers, ~235MB
 
 **Problema**: Layers são imutáveis. Deletar arquivo em layer posterior não reduz tamanho.
 
@@ -328,7 +328,7 @@ RUN rm large-file.tar.gz                        # Layer 3: +0MB (arquivo ainda e
 #### ❌ Ruim: Múltiplos RUN
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 RUN apk add --no-cache curl
 RUN apk add --no-cache wget
@@ -342,7 +342,7 @@ RUN npm install -g typescript
 #### ✅ Bom: Single RUN
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 RUN apk add --no-cache \
     curl \
@@ -363,7 +363,7 @@ RUN apk add --no-cache \
 #### ❌ Ruim: Invalida Cache Facilmente
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -379,7 +379,7 @@ CMD ["node", "server.js"]
 #### ✅ Bom: Cache Otimizado
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -766,7 +766,7 @@ ENV PATH=/root/.local/bin:$PATH
 ### 4.3. Remover Arquivos Desnecessários
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -809,7 +809,7 @@ export DOCKER_BUILDKIT=1
 ```dockerfile
 # syntax=docker/dockerfile:1.4
 
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -894,7 +894,7 @@ CMD ["./app"]
 ```dockerfile
 # syntax=docker/dockerfile:1.4
 
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -1075,7 +1075,7 @@ chmod +x .git/hooks/pre-commit
 # ============================================
 # Stage 1: Dependencies
 # ============================================
-FROM node:18-alpine AS deps
+FROM node:20-alpine AS deps
 
 WORKDIR /app
 
@@ -1088,7 +1088,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # ============================================
 # Stage 2: Builder
 # ============================================
-FROM node:18-alpine AS builder
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
@@ -1106,7 +1106,7 @@ RUN npm run build && \
 # ============================================
 # Stage 3: Runtime
 # ============================================
-FROM node:18-alpine
+FROM node:20-alpine
 
 RUN apk add --no-cache tini && \
     addgroup -g 1001 -S nodejs && \

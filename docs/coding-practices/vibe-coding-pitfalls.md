@@ -431,10 +431,10 @@ SDD:
 
 ## Recursos Adicionais
 
-- **[Workflow Spec Kit](spec-kit-workflow.md)**: Processo estruturado para evitar vibe coding
+- **[Workflow Spec Kit](../tools/spec-kit-workflow.md)**: Processo estruturado para evitar vibe coding
 - **[AI-Enhanced SDD](../ai-ides/ai-enhanced-sdd.md)**: Como usar IA corretamente com specs
-- **[Biblioteca de Prompts](prompts-library.md)**: Prompts estruturados vs vagos
-- **[Casos de Uso](use-cases.md)**: Exemplos reais de SDD funcionando
+- **[Biblioteca de Prompts](../advanced/prompts-library.md)**: Prompts estruturados vs vagos
+- **[Casos de Uso](../fundamentals/use-cases.md)**: Exemplos reais de SDD funcionando
 
 ---
 

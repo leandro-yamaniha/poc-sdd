@@ -1,0 +1,418 @@
+# CI/CD Workflow for Python Service (SDD)
+#
+# Stack: Python 3.11+, FastAPI, pytest, SQLAlchemy
+# Principles: Spec-First, Multi-Layer Security, Contract Testing
+#
+# Usage:
+#   1. Copy to .github/workflows/ci.yml
+#   2. Configure secrets: SONAR_TOKEN, SNYK_TOKEN, DOCKER_USERNAME, DOCKER_PASSWORD
+#   3. Customize service name and environment variables
+
+name: Python Service CI/CD
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+      - develop
+
+env:
+  PYTHON_VERSION: '3.11'
+  SERVICE_NAME: 'my-service'  # ⚠️ CUSTOMIZE: Change to your service name
+  DOCKER_REGISTRY: 'docker.io'  # ⚠️ CUSTOMIZE: Change to your registry
+
+jobs:
+  # ============================================================================
+  # LAYER 1: SPEC VALIDATION (Design-First Principle)
+  # ============================================================================
+  spec-validation:
+    name: 🔍 Spec Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (for Spectral)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Spectral
+        run: npm install -g @stoplight/spectral-cli
+
+      - name: Validate OpenAPI specs with Spectral
+        run: |
+          if [ -d "specs" ]; then
+            spectral lint specs/*.yaml --fail-severity warn
+          else
+            echo "⚠️  No specs/ directory found. Skipping spec validation."
+          fi
+
+      - name: Install 42Crunch Audit
+        run: npm install -g @42crunch/api-security-audit
+
+      - name: Security audit specs with 42Crunch
+        run: |
+          if [ -d "specs" ]; then
+            for spec in specs/*.yaml specs/*.yml; do
+              if [ -f "$spec" ]; then
+                echo "🔐 Auditing $spec..."
+                audit-api "$spec" --min-score 70 || echo "⚠️  Security score below 70 for $spec"
+              fi
+            done
+          else
+            echo "⚠️  No specs found. Skipping security audit."
+          fi
+
+  # ============================================================================
+  # LAYER 2: CODE QUALITY & LINTING
+  # ============================================================================
+  code-quality:
+    name: 📝 Code Quality
+    runs-on: ubuntu-latest
+    needs: spec-validation
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt || pip install ruff black mypy pytest
+
+      - name: Run Ruff (linter)
+        run: ruff check . --output-format=github
+        continue-on-error: false
+
+      - name: Run Black (formatter check)
+        run: black --check .
+        continue-on-error: true
+
+      - name: Run mypy (type checking)
+        run: mypy app/
+        continue-on-error: true
+
+  # ============================================================================
+  # LAYER 3: UNIT TESTS
+  # ============================================================================
+  unit-tests:
+    name: 🧪 Unit Tests
+    runs-on: ubuntu-latest
+    needs: code-quality
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt || pip install pytest pytest-cov
+
+      - name: Run unit tests with coverage
+        run: pytest tests/unit/ --cov=app --cov-report=xml --cov-report=html
+        env:
+          ENVIRONMENT: test
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v3
+        with:
+          files: ./coverage.xml
+          flags: unittests
+          name: unit-tests-coverage
+
+  # ============================================================================
+  # LAYER 4: INTEGRATION TESTS
+  # ============================================================================
+  integration-tests:
+    name: 🔗 Integration Tests
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt || pip install pytest
+
+      - name: Run integration tests
+        run: pytest tests/integration/
+        env:
+          ENVIRONMENT: test
+          DATABASE_URL: postgresql://test:test@localhost:5432/testdb
+          REDIS_URL: redis://localhost:6379/0
+
+  # ============================================================================
+  # LAYER 5: CONTRACT TESTS (SDD Critical)
+  # ============================================================================
+  contract-tests:
+    name: 📋 Contract Tests
+    runs-on: ubuntu-latest
+    needs: integration-tests
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install schemathesis
+
+      - name: Start FastAPI service
+        run: |
+          uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+          sleep 5
+        env:
+          ENVIRONMENT: test
+
+      - name: Run Schemathesis contract tests
+        run: |
+          if [ -f "specs/api.yaml" ]; then
+            schemathesis run specs/api.yaml --base-url http://localhost:8000 --checks all
+          else
+            echo "⚠️  No specs/api.yaml found. Skipping contract tests."
+          fi
+
+  # ============================================================================
+  # LAYER 6: SAST (Static Application Security Testing)
+  # ============================================================================
+  sast:
+    name: 🔒 SAST Security Scan
+    runs-on: ubuntu-latest
+    needs: code-quality
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install bandit
+
+      - name: Run Bandit (Python SAST)
+        run: bandit -r app/ -f json -o bandit-report.json || true
+
+      - name: Run Semgrep
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: >-
+            p/security-audit
+            p/owasp-top-ten
+            p/python
+
+      - name: SonarCloud Scan
+        uses: SonarSource/sonarcloud-github-action@master
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.projectKey=${{ github.repository_owner }}_${{ env.SERVICE_NAME }}
+            -Dsonar.organization=${{ github.repository_owner }}
+            -Dsonar.sources=app
+            -Dsonar.tests=tests
+            -Dsonar.python.coverage.reportPaths=coverage.xml
+
+  # ============================================================================
+  # LAYER 7: SCA (Software Composition Analysis - Dependency Security)
+  # ============================================================================
+  dependency-security:
+    name: 📦 Dependency Security
+    runs-on: ubuntu-latest
+    needs: code-quality
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run pip-audit
+        run: |
+          pip install pip-audit
+          pip-audit --require-hashes || true
+        continue-on-error: true
+
+      - name: Run Safety check
+        run: |
+          pip install safety
+          safety check --json || true
+        continue-on-error: true
+
+      - name: Snyk Security Scan
+        uses: snyk/actions/python@master
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          command: test
+          args: --severity-threshold=high
+
+  # ============================================================================
+  # LAYER 8: SECRET DETECTION
+  # ============================================================================
+  secret-detection:
+    name: 🔑 Secret Detection
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: TruffleHog Secret Scan
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: ${{ github.event.repository.default_branch }}
+          head: HEAD
+          extra_args: --debug --only-verified
+
+  # ============================================================================
+  # LAYER 9: BUILD DOCKER IMAGE
+  # ============================================================================
+  build:
+    name: 🐳 Build Docker Image
+    runs-on: ubuntu-latest
+    needs: [unit-tests, integration-tests, sast, dependency-security]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.DOCKER_REGISTRY }}
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.DOCKER_REGISTRY }}/${{ secrets.DOCKER_USERNAME }}/${{ env.SERVICE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix={{branch}}-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=${{ env.DOCKER_REGISTRY }}/${{ secrets.DOCKER_USERNAME }}/${{ env.SERVICE_NAME }}:buildcache
+          cache-to: type=registry,ref=${{ env.DOCKER_REGISTRY }}/${{ secrets.DOCKER_USERNAME }}/${{ env.SERVICE_NAME }}:buildcache,mode=max
+
+  # ============================================================================
+  # LAYER 10: DEPLOY (Example - Customize for your infrastructure)
+  # ============================================================================
+  deploy-staging:
+    name: 🚀 Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/develop'
+    environment:
+      name: staging
+      url: https://staging.example.com  # ⚠️ CUSTOMIZE
+    steps:
+      - name: Deploy to Staging
+        run: |
+          echo "🚀 Deploying to staging environment..."
+          # ⚠️ CUSTOMIZE: Add your deployment commands here
+
+  deploy-production:
+    name: 🚀 Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: production
+      url: https://api.example.com  # ⚠️ CUSTOMIZE
+    steps:
+      - name: Deploy to Production
+        run: |
+          echo "🚀 Deploying to production environment..."
+          # ⚠️ CUSTOMIZE: Add your deployment commands here

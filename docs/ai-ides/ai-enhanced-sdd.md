@@ -18,7 +18,7 @@ Criar especificações OpenAPI/AsyncAPI de alta qualidade a partir de requisitos
 
 **Prompt Exemplo**:
 ```
-Crie uma especificação OpenAPI 3.0 para uma API de gerenciamento de tarefas com:
+Crie uma especificação OpenAPI 3.1 para uma API de gerenciamento de tarefas com:
 - CRUD completo de tarefas (título, descrição, status, prioridade)
 - Filtros por status e prioridade
 - Paginação

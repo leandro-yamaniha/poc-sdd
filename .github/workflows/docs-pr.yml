@@ -1,0 +1,224 @@
+name: Documentation PR Automation
+
+on:
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'ks/**'
+      - 'examples/**'
+    types: [opened, synchronize, edited]
+
+jobs:
+  add-labels:
+    name: Auto-label Documentation PRs
+    runs-on: ubuntu-latest
+    
+    permissions:
+      pull-requests: write
+    
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const labels = [];
+            
+            // Determine label based on files changed
+            const { data: files } = await github.rest.pulls.listFiles({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+            });
+            
+            const filePatterns = {
+              'docs/fundamentals/': 'doc:fundamentals',
+              'docs/security/': 'doc:security',
+              'docs/ai-ides/': 'doc:ai-ides',
+              'docs/coding-practices/': 'doc:coding-practices',
+              'docs/migration/': 'doc:migration',
+              'docs/tools/': 'doc:tools',
+              'docs/advanced/': 'doc:advanced',
+              'ks/SPEC_TEMPLATE': 'doc:spec-template',
+              'ks/services/': 'doc:services',
+              'ks/specs/': 'doc:examples',
+              'examples/': 'doc:examples',
+              'MAINTENANCE.md': 'doc:governance',
+              'READING_MAP.md': 'doc:governance',
+            };
+            
+            for (const file of files) {
+              for (const [pattern, label] of Object.entries(filePatterns)) {
+                if (file.filename.includes(pattern)) {
+                  if (!labels.includes(label)) labels.push(label);
+                }
+              }
+            }
+            
+            // Add size label
+            if (files.length < 5) labels.push('size:small');
+            else if (files.length < 10) labels.push('size:medium');
+            else labels.push('size:large');
+            
+            // Add type label if PR title contains keywords
+            const title = pr.title.toLowerCase();
+            if (title.includes('add') || title.includes('new')) labels.push('type:feature');
+            if (title.includes('fix') || title.includes('update')) labels.push('type:fix');
+            if (title.includes('style') || title.includes('format')) labels.push('type:chore');
+            
+            // Apply labels (unique)
+            const uniqueLabels = [...new Set(labels)];
+            if (uniqueLabels.length > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                labels: uniqueLabels,
+              });
+              console.log(`Added labels: ${uniqueLabels.join(', ')}`);
+            }
+
+  validate-checklist:
+    name: Validate Pre-Merge Checklist
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            
+            // Check if PR description mentions pre-merge checklist
+            const description = pr.body || '';
+            const checklist = [
+              '[ ] Title is descriptive',
+              '[ ] Changelog entry added',
+              '[ ] Last Updated timestamp',
+              '[ ] Version info included',
+              '[ ] Links verified',
+              '[ ] Code examples work',
+              '[ ] Formatting consistent',
+              '[ ] Tone consistent',
+              '[ ] References complete',
+            ];
+            
+            let checklistFound = false;
+            let completedItems = 0;
+            
+            for (const item of checklist) {
+              if (description.includes(item)) {
+                checklistFound = true;
+              }
+              if (description.includes('[x]')) {
+                completedItems++;
+              }
+            }
+            
+            // Post comment if checklist missing
+            if (!checklistFound && description.length < 100) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                body: `📋 **Reminder**: Please use the pre-merge checklist from [\`MAINTENANCE.md\` Section 3](https://github.com/${context.repo.owner}/${context.repo.repo}/blob/main/docs/MAINTENANCE.md#3-pre-merge-checklist-all-prs) before requesting review.`,
+              });
+            }
+
+  estimate-review-time:
+    name: Estimate Review Time
+    runs-on: ubuntu-latest
+    
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const { data: files } = await github.rest.pulls.listFiles({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+            });
+            
+            let additions = 0;
+            let deletions = 0;
+            
+            for (const file of files) {
+              additions += file.additions || 0;
+              deletions += file.deletions || 0;
+            }
+            
+            // Estimate review time: ~50 words per minute
+            const words = (additions + deletions) / 5; // ~5 chars per word
+            const estimatedMinutes = Math.ceil(words / 50);
+            
+            let timeEstimate = '⚡ Quick';
+            if (estimatedMinutes > 15) timeEstimate = '📖 Medium (~15-30 min)';
+            if (estimatedMinutes > 30) timeEstimate = '📚 Lengthy (~30+ min)';
+            
+            // Post comment
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: pr.number,
+              body: `📊 **Review Estimate**: ${timeEstimate}\n\n**Changes**: +${additions} lines, -${deletions} lines`,
+            });
+
+  request-maintainer-review:
+    name: Request Section Owner Review
+    runs-on: ubuntu-latest
+    
+    permissions:
+      pull-requests: write
+    
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const { data: files } = await github.rest.pulls.listFiles({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+            });
+            
+            // Map files to owners (from MAINTENANCE.md)
+            const owners = {
+              'docs/fundamentals/': '@tech-lead',
+              'docs/security/': '@security-lead',
+              'docs/ai-ides/': '@ai-lead',
+              'docs/coding-practices/': '@dev-lead',
+              'docs/migration/': '@platform-lead',
+              'docs/tools/': '@devops-lead',
+              'ks/SPEC_TEMPLATE': '@tech-lead',
+              'ks/services/': '@platform-lead',
+              'examples/': '@dev-lead',
+              'MAINTENANCE.md': '@tech-lead',
+            };
+            
+            const reviewers = new Set();
+            
+            for (const file of files) {
+              for (const [pattern, owner] of Object.entries(owners)) {
+                if (file.filename.includes(pattern)) {
+                  // Remove @ for GitHub API, add back for comment
+                  reviewers.add(owner.replace('@', ''));
+                }
+              }
+            }
+            
+            if (reviewers.size > 0) {
+              const reviewerList = Array.from(reviewers)
+                .slice(0, 3) // Max 3 reviewers
+                .map(r => `@${r}`)
+                .join(' ');
+              
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: pr.number,
+                body: `👀 **Suggested Reviewers** (section owners): ${reviewerList}`,
+              });
+            }

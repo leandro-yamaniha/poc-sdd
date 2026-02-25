@@ -1,0 +1,380 @@
+# CI/CD Workflow for Java Service (SDD)
+#
+# Stack: Java 21, Spring Boot 3, Maven, JUnit 5
+# Principles: Spec-First, Multi-Layer Security, Contract Testing
+#
+# Usage:
+#   1. Copy to .github/workflows/ci.yml
+#   2. Configure secrets: SONAR_TOKEN, SNYK_TOKEN, DOCKER_USERNAME, DOCKER_PASSWORD
+#   3. Customize service name and environment variables
+
+name: Java Service CI/CD
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+      - develop
+
+env:
+  JAVA_VERSION: '21'
+  SERVICE_NAME: 'my-service'  # ⚠️ CUSTOMIZE: Change to your service name
+  DOCKER_REGISTRY: 'docker.io'  # ⚠️ CUSTOMIZE: Change to your registry
+
+jobs:
+  # ============================================================================
+  # LAYER 1: SPEC VALIDATION (Design-First Principle)
+  # ============================================================================
+  spec-validation:
+    name: 🔍 Spec Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (for Spectral)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Spectral
+        run: npm install -g @stoplight/spectral-cli
+
+      - name: Validate OpenAPI specs with Spectral
+        run: |
+          if [ -d "specs" ] || [ -d "src/main/resources/specs" ]; then
+            find . -name "*.yaml" -o -name "*.yml" | grep -i spec | xargs spectral lint --fail-severity warn || true
+          else
+            echo "⚠️  No specs found. Skipping spec validation."
+          fi
+
+      - name: Install 42Crunch Audit
+        run: npm install -g @42crunch/api-security-audit
+
+      - name: Security audit specs with 42Crunch
+        run: |
+          if [ -d "specs" ] || [ -d "src/main/resources/specs" ]; then
+            find . -name "*.yaml" -o -name "*.yml" | grep -i spec | while read spec; do
+              echo "🔐 Auditing $spec..."
+              audit-api "$spec" --min-score 70 || echo "⚠️  Security score below 70 for $spec"
+            done
+          else
+            echo "⚠️  No specs found. Skipping security audit."
+          fi
+
+  # ============================================================================
+  # LAYER 2: CODE QUALITY & LINTING
+  # ============================================================================
+  code-quality:
+    name: 📝 Code Quality
+    runs-on: ubuntu-latest
+    needs: spec-validation
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Run Maven Checkstyle
+        run: mvn checkstyle:check
+        continue-on-error: true
+
+      - name: Run SpotBugs
+        run: mvn spotbugs:check
+        continue-on-error: true
+
+      - name: Compile code
+        run: mvn clean compile -DskipTests
+
+  # ============================================================================
+  # LAYER 3: UNIT TESTS
+  # ============================================================================
+  unit-tests:
+    name: 🧪 Unit Tests
+    runs-on: ubuntu-latest
+    needs: code-quality
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Run unit tests with coverage
+        run: mvn test jacoco:report
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v3
+        with:
+          files: ./target/site/jacoco/jacoco.xml
+          flags: unittests
+          name: unit-tests-coverage
+
+  # ============================================================================
+  # LAYER 4: INTEGRATION TESTS
+  # ============================================================================
+  integration-tests:
+    name: 🔗 Integration Tests
+    runs-on: ubuntu-latest
+    needs: unit-tests
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: testdb
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Run integration tests
+        run: mvn verify -Pintegration-tests
+        env:
+          SPRING_PROFILES_ACTIVE: test
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/testdb
+          SPRING_DATASOURCE_USERNAME: test
+          SPRING_DATASOURCE_PASSWORD: test
+
+  # ============================================================================
+  # LAYER 5: CONTRACT TESTS (SDD Critical)
+  # ============================================================================
+  contract-tests:
+    name: 📋 Contract Tests (Pact)
+    runs-on: ubuntu-latest
+    needs: integration-tests
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Run Pact provider tests
+        run: mvn test -Pcontract-tests
+        env:
+          SPRING_PROFILES_ACTIVE: test
+
+      - name: Publish Pact results
+        if: success()
+        run: |
+          echo "📋 Publishing Pact contracts..."
+          # ⚠️ CUSTOMIZE: Add Pact Broker publish commands if using Pact Broker
+          # mvn pact:publish -Dpact.broker.url=https://your-pact-broker.com
+
+  # ============================================================================
+  # LAYER 6: SAST (Static Application Security Testing)
+  # ============================================================================
+  sast:
+    name: 🔒 SAST Security Scan
+    runs-on: ubuntu-latest
+    needs: code-quality
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Build project
+        run: mvn clean package -DskipTests
+
+      - name: Run SpotBugs Security
+        run: mvn spotbugs:check
+        continue-on-error: true
+
+      - name: Run Semgrep
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: >-
+            p/security-audit
+            p/owasp-top-ten
+            p/java
+
+      - name: SonarCloud Scan
+        run: |
+          mvn sonar:sonar \
+            -Dsonar.projectKey=${{ github.repository_owner }}_${{ env.SERVICE_NAME }} \
+            -Dsonar.organization=${{ github.repository_owner }} \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.token=${{ secrets.SONAR_TOKEN }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ============================================================================
+  # LAYER 7: SCA (Software Composition Analysis - Dependency Security)
+  # ============================================================================
+  dependency-security:
+    name: 📦 Dependency Security
+    runs-on: ubuntu-latest
+    needs: code-quality
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: OWASP Dependency Check
+        run: |
+          mvn dependency-check:check -DfailBuildOnCVSS=7
+        continue-on-error: true
+
+      - name: Maven Dependency Analysis
+        run: mvn dependency:analyze
+        continue-on-error: true
+
+      - name: Snyk Security Scan
+        uses: snyk/actions/maven@master
+        continue-on-error: true
+        env:
+          SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+        with:
+          command: test
+          args: --severity-threshold=high
+
+  # ============================================================================
+  # LAYER 8: SECRET DETECTION
+  # ============================================================================
+  secret-detection:
+    name: 🔑 Secret Detection
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: TruffleHog Secret Scan
+        uses: trufflesecurity/trufflehog@main
+        with:
+          path: ./
+          base: ${{ github.event.repository.default_branch }}
+          head: HEAD
+          extra_args: --debug --only-verified
+
+  # ============================================================================
+  # LAYER 9: BUILD DOCKER IMAGE
+  # ============================================================================
+  build:
+    name: 🐳 Build Docker Image
+    runs-on: ubuntu-latest
+    needs: [unit-tests, integration-tests, sast, dependency-security]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Build JAR
+        run: mvn clean package -DskipTests
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.DOCKER_REGISTRY }}
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.DOCKER_REGISTRY }}/${{ secrets.DOCKER_USERNAME }}/${{ env.SERVICE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix={{branch}}-
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=${{ env.DOCKER_REGISTRY }}/${{ secrets.DOCKER_USERNAME }}/${{ env.SERVICE_NAME }}:buildcache
+          cache-to: type=registry,ref=${{ env.DOCKER_REGISTRY }}/${{ secrets.DOCKER_USERNAME }}/${{ env.SERVICE_NAME }}:buildcache,mode=max
+
+  # ============================================================================
+  # LAYER 10: DEPLOY (Example - Customize for your infrastructure)
+  # ============================================================================
+  deploy-staging:
+    name: 🚀 Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/develop'
+    environment:
+      name: staging
+      url: https://staging.example.com  # ⚠️ CUSTOMIZE
+    steps:
+      - name: Deploy to Staging
+        run: |
+          echo "🚀 Deploying to staging environment..."
+          # ⚠️ CUSTOMIZE: Add your deployment commands here
+
+  deploy-production:
+    name: 🚀 Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: production
+      url: https://api.example.com  # ⚠️ CUSTOMIZE
+    steps:
+      - name: Deploy to Production
+        run: |
+          echo "🚀 Deploying to production environment..."
+          # ⚠️ CUSTOMIZE: Add your deployment commands here

@@ -1,0 +1,271 @@
+asyncapi: 2.6.0
+info:
+  title: Order Events (Async)
+  description: |
+    Example AsyncAPI specification for event-driven order processing.
+    
+    **Format**: AsyncAPI (asynchronous messaging, event-driven)
+    **Use when**: Decoupled services, event streams, Kafka/RabbitMQ, eventual consistency
+    **Example domain**: Order lifecycle events
+    **Protocol**: Kafka (on-premises) or AWS EventBridge (cloud)
+  version: 1.0.0
+  contact:
+    name: SDD Examples
+    url: https://github.com/poc-sdd
+
+defaultContentType: application/json
+
+servers:
+  prod:
+    url: kafka-prod.example.com:9092
+    protocol: kafka
+    description: Production Kafka cluster
+  dev:
+    url: localhost:9092
+    protocol: kafka
+    description: Local Kafka (docker-compose)
+
+channels:
+  orders/events:
+    description: Order lifecycle events
+    publish:
+      operationId: publishOrderEvent
+      summary: Publish order event to stream
+      description: |
+        Emitted when order state changes.
+        Consumers (email service, inventory, analytics) listen & react.
+      message:
+        oneOf:
+          - $ref: '#/components/messages/OrderCreated'
+          - $ref: '#/components/messages/OrderConfirmed'
+          - $ref: '#/components/messages/OrderShipped'
+          - $ref: '#/components/messages/OrderDelivered'
+          - $ref: '#/components/messages/OrderCancelled'
+    subscribe:
+      operationId: subscribeOrderEvents
+      summary: Subscribe to order events
+      description: Consumer (service) receives events from this channel
+      message:
+        oneOf:
+          - $ref: '#/components/messages/OrderCreated'
+          - $ref: '#/components/messages/OrderConfirmed'
+          - $ref: '#/components/messages/OrderShipped'
+          - $ref: '#/components/messages/OrderDelivered'
+          - $ref: '#/components/messages/OrderCancelled'
+
+  inventory/requests:
+    description: Inventory requests (request-reply pattern)
+    publish:
+      operationId: requestInventoryCheck
+      summary: Check inventory availability
+      message:
+        $ref: '#/components/messages/InventoryCheckRequest'
+    subscribe:
+      operationId: receiveInventoryResult
+      summary: Receive inventory check result
+      message:
+        $ref: '#/components/messages/InventoryCheckResult'
+
+components:
+  messages:
+    OrderCreated:
+      name: order.created
+      title: Order Created
+      summary: Triggered when new order is placed
+      contentType: application/json
+      payload:
+        type: object
+        required: [eventId, orderId, customerId, createdAt, items]
+        properties:
+          eventId:
+            type: string
+            format: uuid
+            description: Unique event ID (idempotency)
+          eventType:
+            type: string
+            const: order.created
+          orderId:
+            type: string
+            format: uuid
+          customerId:
+            type: string
+            format: uuid
+          createdAt:
+            type: string
+            format: date-time
+          items:
+            type: array
+            items:
+              type: object
+              properties:
+                productId:
+                  type: string
+                quantity:
+                  type: integer
+                price:
+                  type: number
+          total:
+            type: number
+          metadata:
+            type: object
+            properties:
+              source:
+                type: string
+                enum: [web, mobile, api]
+              correlationId:
+                type: string
+                description: "Trace across services"
+
+    OrderConfirmed:
+      name: order.confirmed
+      title: Order Confirmed
+      summary: Customer confirmed payment
+      payload:
+        type: object
+        required: [eventId, orderId, confirmedAt]
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          eventType:
+            type: string
+            const: order.confirmed
+          orderId:
+            type: string
+            format: uuid
+          confirmedAt:
+            type: string
+            format: date-time
+          paymentMethod:
+            type: string
+            enum: [credit_card, debit_card, digital_wallet]
+
+    OrderShipped:
+      name: order.shipped
+      title: Order Shipped
+      summary: Order left warehouse
+      payload:
+        type: object
+        required: [eventId, orderId, shippedAt, trackingNumber]
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          eventType:
+            type: string
+            const: order.shipped
+          orderId:
+            type: string
+            format: uuid
+          shippedAt:
+            type: string
+            format: date-time
+          trackingNumber:
+            type: string
+          carrier:
+            type: string
+            enum: [fedex, ups, dhl, local]
+          estimatedDelivery:
+            type: string
+            format: date
+
+    OrderDelivered:
+      name: order.delivered
+      title: Order Delivered
+      summary: Order reached customer
+      payload:
+        type: object
+        required: [eventId, orderId, deliveredAt]
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          eventType:
+            type: string
+            const: order.delivered
+          orderId:
+            type: string
+            format: uuid
+          deliveredAt:
+            type: string
+            format: date-time
+          recipientName:
+            type: string
+          signatureRequired:
+            type: boolean
+
+    OrderCancelled:
+      name: order.cancelled
+      title: Order Cancelled
+      summary: Order was cancelled (by customer or system)
+      payload:
+        type: object
+        required: [eventId, orderId, cancelledAt, reason]
+        properties:
+          eventId:
+            type: string
+            format: uuid
+          eventType:
+            type: string
+            const: order.cancelled
+          orderId:
+            type: string
+            format: uuid
+          cancelledAt:
+            type: string
+            format: date-time
+          reason:
+            type: string
+            enum: [customer_requested, out_of_stock, payment_failed, fraud_detected]
+          refundAmount:
+            type: number
+
+    InventoryCheckRequest:
+      name: inventory.check.request
+      title: Inventory Check Request
+      summary: Request inventory availability for items
+      payload:
+        type: object
+        required: [requestId, items]
+        properties:
+          requestId:
+            type: string
+            format: uuid
+          correlationId:
+            type: string
+          items:
+            type: array
+            items:
+              type: object
+              properties:
+                productId:
+                  type: string
+                quantity:
+                  type: integer
+
+    InventoryCheckResult:
+      name: inventory.check.result
+      title: Inventory Check Result
+      summary: Response with availability
+      payload:
+        type: object
+        required: [requestId, available]
+        properties:
+          requestId:
+            type: string
+            format: uuid
+          available:
+            type: boolean
+          unavailableItems:
+            type: array
+            items:
+              type: object
+              properties:
+                productId:
+                  type: string
+                availableQuantity:
+                  type: integer
+                  minimum: 0
+          timestamp:
+            type: string
+            format: date-time

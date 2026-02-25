@@ -38,7 +38,7 @@ grep -r "->get\|->post\|->put\|->delete" src/
 
 **Prompt**:
 ```
-Analise este código PHP e gere uma especificação OpenAPI 3.0:
+Analise este código PHP e gere uma especificação OpenAPI 3.1:
 
 """php
 [COLAR CÓDIGO DAS ROTAS]
@@ -170,7 +170,7 @@ RESTRIÇÕES:
 - Rate limiting: 100 req/min
 - Webhooks para status de entrega
 
-Gere OpenAPI 3.0 completa com exemplos.
+Gere OpenAPI 3.1 completa com exemplos.
 ```
 
 **Dia 2: Review em Equipe**
@@ -288,7 +288,7 @@ Startup precisa criar serviço de pagamentos para marketplace.
 ```
 Você é arquiteto de sistemas de pagamento.
 
-Desenhe API OpenAPI 3.0 para serviço de pagamentos com:
+Desenhe API OpenAPI 3.1 para serviço de pagamentos com:
 
 FUNCIONALIDADES:
 - Processar pagamento (cartão, boleto, PIX)
@@ -418,7 +418,7 @@ EXEMPLOS DE CÓDIGO:
 [COLAR EXEMPLOS DA COMUNIDADE]
 """
 
-Gere especificação OpenAPI 3.0 que:
+Gere especificação OpenAPI 3.1 que:
 1. Normalize inconsistências
 2. Adicione informações faltantes
 3. Documente comportamentos não óbvios
@@ -534,7 +534,7 @@ Para cada microserviço sugerido:
 
 **Prompt para cada serviço**:
 ```
-Desenhe API OpenAPI 3.0 para microserviço de [NOME]:
+Desenhe API OpenAPI 3.1 para microserviço de [NOME]:
 
 CONTEXTO:
 Extraído de monolito Rails. Atualmente implementado em:
@@ -636,6 +636,6 @@ Escolha um caso de uso similar ao seu contexto e:
 5. Compartilhe aprendizados com o time
 
 **Recursos Adicionais**:
-- [Biblioteca de Prompts](prompts-library.md)
+- [Biblioteca de Prompts](../advanced/prompts-library.md)
 - [AI-Enhanced SDD](../ai-ides/ai-enhanced-sdd.md)
 - [Workflow Detalhado](workflow.md)

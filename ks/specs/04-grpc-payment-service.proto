@@ -1,0 +1,383 @@
+syntax = "proto3";
+
+package payment.v1;
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/empty.proto";
+
+option go_package = "github.com/example/payment/v1";
+option java_package = "com.example.payment.v1";
+option java_outer_classname = "PaymentServiceProto";
+
+/*
+ * gRPC Payment Service Example
+ * 
+ * Format: Protocol Buffers 3 (gRPC)
+ * Use when: Microservices communication, high performance, HTTP/2, binary protocol
+ * Example domain: Payment processing
+ * Protocol: HTTP/2 with binary serialization (fast, compact)
+ * 
+ * Benefits:
+ * - 3-5x faster than JSON REST API
+ * - 5-10x smaller message size
+ * - Language-agnostic code generation (Go, Java, Python, Node.js, etc)
+ * - HTTP/2 multiplexing (multiple requests over 1 connection)
+ * 
+ * Typical use: Service-to-service calls in microservices architectures
+ */
+
+// ============================================================================
+// Message Type Definitions (similar to JSON schema)
+// ============================================================================
+
+/*
+ * PaymentRequest - input to ProcessPayment RPC
+ * Contains: order data, customer info, payment method
+ */
+message PaymentRequest {
+  /*
+   * Unique request ID - for idempotency
+   * Server will deduplicate if same ID received twice within 24h
+   */
+  string request_id = 1;
+
+  // Order that needs payment
+  string order_id = 2;
+  string customer_id = 3;
+
+  // Amount in cents (USD)
+  // Example: 9999 = $99.99
+  int64 amount_cents = 4;
+
+  // Currency code (ISO 4217)
+  string currency = 5;
+
+  // Payment method (one of the oneof options below)
+  oneof payment_method {
+    CreditCardPayment credit_card = 6;
+    DigitalWalletPayment wallet = 7;
+    BankTransferPayment bank = 8;
+  }
+
+  // Optional metadata
+  map<string, string> metadata = 9;
+
+  // When this payment request was created
+  google.protobuf.Timestamp created_at = 10;
+}
+
+/*
+ * CreditCardPayment - payment via credit/debit card
+ * Note: Never send full card number, only tokenized ID
+ */
+message CreditCardPayment {
+  // Token from payment processor (Stripe, Square, etc)
+  // Already secured by processor
+  string payment_token = 1;
+
+  // Last 4 digits of card (for display/verification)
+  string card_last_four = 2;
+
+  // Card brand
+  enum CardBrand {
+    UNKNOWN = 0;
+    VISA = 1;
+    MASTERCARD = 2;
+    AMEX = 3;
+  }
+  CardBrand brand = 3;
+
+  // Expiration month (1-12)
+  int32 exp_month = 4;
+
+  // Expiration year (e.g., 2026)
+  int32 exp_year = 5;
+
+  // Billing address
+  Address billing_address = 6;
+}
+
+/*
+ * DigitalWalletPayment - payments via Apple Pay, Google Pay, PayPal
+ */
+message DigitalWalletPayment {
+  enum WalletType {
+    WALLET_UNKNOWN = 0;
+    APPLE_PAY = 1;
+    GOOGLE_PAY = 2;
+    PAYPAL = 3;
+  }
+  WalletType wallet_type = 1;
+
+  // Wallet account identifier
+  string wallet_account_id = 2;
+
+  // Optional: email if wallet type is PayPal
+  string email = 3;
+}
+
+/*
+ * BankTransferPayment - ACH, wire transfer, etc
+ */
+message BankTransferPayment {
+  enum BankTransferType {
+    TRANSFER_UNKNOWN = 0;
+    ACH = 1;      // Automated Clearing House (US)
+    WIRE = 2;     // Wire transfer
+    SEPA = 3;     // Single Euro Payments Area (EU)
+  }
+  BankTransferType transfer_type = 1;
+
+  // Bank account (tokenized)
+  string account_token = 2;
+
+  // Bank routing number or IBAN (tokenized)
+  string routing_number = 3;
+
+  // Bank name
+  string bank_name = 4;
+}
+
+/*
+ * Address - billing or shipping address
+ */
+message Address {
+  string street = 1;
+  string city = 2;
+  string state = 3;
+  string zip_code = 4;
+  string country = 5;
+}
+
+// ============================================================================
+// Response Types
+// ============================================================================
+
+/*
+ * PaymentResponse - success response
+ */
+message PaymentResponse {
+  // Unique payment transaction ID (assigned by processor)
+  string transaction_id = 1;
+
+  // Status
+  enum PaymentStatus {
+    STATUS_UNKNOWN = 0;
+    PROCESSING = 1;    // In progress
+    APPROVED = 2;      // Approved by processor
+    DECLINED = 3;      // Declined (insufficient funds, etc)
+    ERROR = 4;         // Temporary error (retry)
+    CANCELLED = 5;     // User cancelled
+  }
+  PaymentStatus status = 2;
+
+  // Amount actually charged (may differ if fees applied)
+  int64 amount_charged_cents = 3;
+
+  // Message to display to user
+  string message = 4;
+
+  // When transaction was processed
+  google.protobuf.Timestamp processed_at = 5;
+
+  // Reference code (for customer support)
+  string reference_code = 6;
+
+  // If declined: reason
+  string decline_reason = 7;
+
+  // Receipt URL (can be retrieved later)
+  string receipt_url = 8;
+}
+
+/*
+ * PaymentStatusResponse - status of existing payment
+ */
+message PaymentStatusResponse {
+  string transaction_id = 1;
+  
+  PaymentResponse.PaymentStatus status = 2;
+
+  // Current amount
+  int64 amount_cents = 3;
+
+  // When status was last updated
+  google.protobuf.Timestamp updated_at = 4;
+
+  // If refunded: refund amount
+  int64 refund_amount_cents = 5;
+
+  // Timeline of status changes
+  repeated PaymentStatusChange status_timeline = 6;
+}
+
+/*
+ * PaymentStatusChange - audit trail of status transitions
+ */
+message PaymentStatusChange {
+  PaymentResponse.PaymentStatus status = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  string reason = 3;
+}
+
+/*
+ * RefundRequest - for refunding/reversing a transaction
+ */
+message RefundRequest {
+  string request_id = 1;          // Idempotency key
+  string transaction_id = 2;      // Payment to refund
+  int64 amount_cents = 3;         // Partial or full (if 0 = full refund)
+  string reason = 4;              // Why refunding
+}
+
+/*
+ * RefundResponse
+ */
+message RefundResponse {
+  string refund_id = 1;
+  string transaction_id = 2;
+  int64 amount_refunded_cents = 3;
+  bool success = 4;
+  string message = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+/*
+ * PaymentError - structured error responses
+ */
+message PaymentError {
+  enum ErrorCode {
+    ERROR_UNKNOWN = 0;
+    INVALID_REQUEST = 1;
+    CARD_DECLINED = 2;
+    INSUFFICIENT_FUNDS = 3;
+    EXPIRED_CARD = 4;
+    INVALID_CVV = 5;
+    NETWORK_ERROR = 6;
+    PROCESSOR_ERROR = 7;
+    RATE_LIMIT = 8;
+    UNAUTHORIZED = 9;
+  }
+  ErrorCode code = 1;
+  string message = 2;
+  string details = 3;        // Additional context for debugging
+}
+
+// ============================================================================
+// gRPC Service Definition
+// ============================================================================
+
+/*
+ * PaymentService - RPC methods for payment processing
+ * 
+ * Deployed on: payments:50051 (internal microservice port)
+ * Used by: Orders service, Billing service, Admin APIs
+ * Transports: gRPC (HTTP/2 binary) + gRPC-web (browser support)
+ */
+service PaymentService {
+  /*
+   * ProcessPayment - synchronous payment processing (unary RPC)
+   * 
+   * Typical flow:
+   * 1. Client sends PaymentRequest
+   * 2. Server validates request
+   * 3. Server calls payment processor (Stripe, Square)
+   * 4. Server responds immediately with PaymentResponse
+   * 
+   * RPCs:    1 request → 1 response
+   * Time:    ~200-500ms (includes processor latency)
+   * Timeout: 30 seconds
+   * 
+   * Errors:
+   * - INVALID_ARGUMENT: malformed request
+   * - RESOURCE_EXHAUSTED: rate limited
+   * - INTERNAL: processor error (may retry)
+   */
+  rpc ProcessPayment(PaymentRequest) returns (PaymentResponse) {}
+
+  /*
+   * CheckPaymentStatus - get status of existing payment (unary RPC)
+   * 
+   * Use: poll for async results, verify payment was processed
+   * Time: ~50-100ms
+   * Idempotent: yes (safe to call multiple times)
+   */
+  rpc CheckPaymentStatus(PaymentStatusRequest) returns (PaymentStatusResponse) {}
+
+  /*
+   * RefundPayment - refund/reverse a transaction (unary RPC)
+   * 
+   * Use: customer refunds, corrections
+   * Time: ~200-300ms
+   * Requires: original transaction_id
+   */
+  rpc RefundPayment(RefundRequest) returns (RefundResponse) {}
+
+  /*
+   * StreamPaymentEvents - server-initiated streaming (server streaming RPC)
+   * 
+   * Not implemented in MVP, but shown for reference.
+   * Could be used to stream payment events/webhooks to client.
+   * 
+   * Example:
+   * - Client requests: "stream me all payment events for order XYZ"
+   * - Server: sends 1 response per event until stream closes
+   * - Useful for real-time dashboards
+   */
+  // rpc StreamPaymentEvents(StreamPaymentEventsRequest) returns (stream Payment Event) {}
+}
+
+/*
+ * PaymentStatusRequest - input to CheckPaymentStatus RPC
+ */
+message PaymentStatusRequest {
+  string transaction_id = 1;
+}
+
+// ============================================================================
+// Notes on gRPC vs REST
+// ============================================================================
+
+/*
+ * REST API (synchronous):
+   POST /payments
+   {
+     "orderId": "ord-123",
+     "amountCents": 9999,
+     ...
+   }
+   → HTTP 200 OK (JSON response)
+
+ * gRPC (compiled binary):
+   PaymentService.ProcessPayment(
+     PaymentRequest{
+       order_id: "ord-123",
+       amount_cents: 9999,
+       ...
+     }
+   )
+   → PaymentResponse{...}
+
+ * Performance:
+ * - REST: JSON serialization + HTTP/1.1 overhead = ~100ms
+ * - gRPC: Binary proto + HTTP/2 = ~20ms (5x faster)
+
+ * Message Size:
+ * - REST JSON: ~500 bytes
+ * - gRPC binary: ~100 bytes (5x smaller)
+
+ * Drawback:
+ * - REST: self-documenting (can curl/test easily)
+ * - gRPC: needs protoc compiler + generated stubs
+
+ * Use gRPC for:
+ * ✅ Microservices (internal, high-performance)
+ * ✅ High-throughput systems (100+ req/s)
+ * ✅ Mobile apps (battery/bandwidth efficient)
+ * ✅ Real-time streaming
+ *
+ * Use REST for:
+ * ✅ Public APIs (documentation, ease of testing)
+ * ✅ Browser clients (native support)
+ * ✅ When debugging matters more than performance
+ */

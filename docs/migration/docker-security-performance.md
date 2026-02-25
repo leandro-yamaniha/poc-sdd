@@ -49,7 +49,7 @@ CMD ["node", "server.js"]
 
 ```dockerfile
 # ✅ Dockerfile BOM
-FROM node:18-alpine AS builder
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
@@ -67,7 +67,7 @@ COPY specs/ ./specs/
 RUN npm run build
 
 # Stage final
-FROM node:18-alpine
+FROM node:20-alpine
 
 # Non-root user
 RUN addgroup -g 1001 -S nodejs && \
@@ -116,23 +116,23 @@ FROM node:16             # Versão antiga, sem patches
 
 ```dockerfile
 # Alpine: menor e mais segura
-FROM node:18-alpine
+FROM node:20-alpine
 
 # Distroless: apenas runtime, sem shell
-FROM gcr.io/distroless/nodejs18-debian11
+FROM gcr.io/distroless/nodejs20-debian12
 
 # Versão específica com digest
-FROM node:18.19.0-alpine3.19@sha256:...
+FROM node:20.20.0-alpine3.20@sha256:...
 ```
 
 #### Comparação de Imagens Base
 
 | Imagem | Tamanho | Vulnerabilidades | Uso |
 |--------|---------|------------------|-----|
-| `node:18` | ~1GB | 50+ | ❌ Evitar |
-| `node:18-slim` | ~250MB | 20-30 | ⚠️ OK |
-| `node:18-alpine` | ~150MB | 0-5 | ✅ Recomendado |
-| `distroless/nodejs18` | ~120MB | 0-2 | ✅ Produção |
+| `node:20` | ~1GB | 50+ | ❌ Evitar |
+| `node:20-slim` | ~250MB | 20-30 | ⚠️ OK |
+| `node:20-alpine` | ~150MB | 0-5 | ✅ Recomendado |
+| `distroless/nodejs20` | ~120MB | 0-2 | ✅ Produção |
 
 ---
 
@@ -141,7 +141,7 @@ FROM node:18.19.0-alpine3.19@sha256:...
 #### ❌ Problema: Rodar como Root
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 COPY . .
@@ -156,7 +156,7 @@ CMD ["node", "server.js"]
 #### ✅ Solução: Non-Root User
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 # Criar usuário não-privilegiado
 RUN addgroup -g 1001 -S nodejs && \
@@ -183,7 +183,7 @@ CMD ["node", "server.js"]
 #### ❌ Problema: Secrets em Imagem
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -199,7 +199,7 @@ CMD ["node", "server.js"]
 #### ✅ Solução: Secrets Externos
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -248,7 +248,7 @@ RUN apt-get update && apt-get install -y \
 #### ✅ Solução: Apenas o Necessário
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 # ✅ Alpine já é mínimo
 # Instalar apenas runtime dependencies
@@ -280,7 +280,7 @@ sudo apt-get update && sudo apt-get install trivy
 **Uso**:
 ```bash
 # Scan de imagem
-trivy image node:18-alpine
+trivy image node:20-alpine
 
 # Scan com severidade
 trivy image --severity HIGH,CRITICAL my-app:latest
@@ -335,7 +335,7 @@ snyk auth
 **Uso**:
 ```bash
 # Scan de imagem
-snyk container test node:18-alpine
+snyk container test node:20-alpine
 
 # Scan com fix suggestions
 snyk container test my-app:latest --file=Dockerfile
@@ -357,7 +357,7 @@ docker scout quickview
 docker scout cves my-app:latest
 
 # Comparar com base image
-docker scout compare --to node:18-alpine my-app:latest
+docker scout compare --to node:20-alpine my-app:latest
 ```
 
 ---
@@ -369,7 +369,7 @@ docker scout compare --to node:18-alpine my-app:latest
 #### ❌ Single-Stage (Grande)
 
 ```dockerfile
-FROM node:18
+FROM node:20
 
 WORKDIR /app
 
@@ -388,7 +388,7 @@ CMD ["node", "dist/server.js"]
 
 ```dockerfile
 # Stage 1: Build
-FROM node:18-alpine AS builder
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
@@ -403,7 +403,7 @@ RUN npm run build
 RUN npm prune --production
 
 # Stage 2: Runtime
-FROM node:18-alpine
+FROM node:20-alpine
 
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
@@ -467,7 +467,7 @@ Jenkinsfile
 #### ❌ Múltiplos Layers
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 RUN apk add --no-cache curl
 RUN apk add --no-cache wget
@@ -480,7 +480,7 @@ RUN npm install -g pm2
 #### ✅ Single Layer
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 RUN apk add --no-cache \
     curl \
@@ -495,7 +495,7 @@ RUN apk add --no-cache \
 ### 2.4. Remover Cache
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -517,7 +517,7 @@ CMD ["node", "server.js"]
 
 ```dockerfile
 # Stage 1: Build
-FROM node:18-alpine AS builder
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
@@ -528,7 +528,7 @@ COPY . .
 RUN npm run build
 
 # Stage 2: Runtime (Distroless)
-FROM gcr.io/distroless/nodejs18-debian11
+FROM gcr.io/distroless/nodejs20-debian12
 
 WORKDIR /app
 
@@ -556,7 +556,7 @@ CMD ["dist/server.js"]
 #### ❌ Ordem Ruim (Cache Ineficiente)
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -572,7 +572,7 @@ CMD ["node", "server.js"]
 #### ✅ Ordem Otimizada
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -611,7 +611,7 @@ echo 'export DOCKER_BUILDKIT=1' >> ~/.bashrc
 ```dockerfile
 # syntax=docker/dockerfile:1.4
 
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -629,7 +629,7 @@ CMD ["node", "server.js"]
 ### 3.3. Healthchecks
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -719,7 +719,7 @@ services:
 # ============================================
 # Stage 1: Dependencies
 # ============================================
-FROM node:18-alpine AS deps
+FROM node:20-alpine AS deps
 
 WORKDIR /app
 
@@ -734,7 +734,7 @@ RUN --mount=type=cache,target=/root/.npm \
 # ============================================
 # Stage 2: Builder
 # ============================================
-FROM node:18-alpine AS builder
+FROM node:20-alpine AS builder
 
 WORKDIR /app
 
@@ -759,7 +759,7 @@ RUN npm install -g @stoplight/spectral-cli && \
 # ============================================
 # Stage 3: Runtime
 # ============================================
-FROM node:18-alpine
+FROM node:20-alpine
 
 # Instalar tini (init process)
 RUN apk add --no-cache tini
@@ -969,7 +969,7 @@ jobs:
 ### 6.1. Incluir Specs na Imagem
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -985,7 +985,7 @@ CMD ["node", "server.js"]
 ### 6.2. Validar Specs no Build
 
 ```dockerfile
-FROM node:18-alpine AS validator
+FROM node:20-alpine AS validator
 
 WORKDIR /app
 
@@ -1002,7 +1002,7 @@ RUN npm install -g @stoplight/spectral-cli && \
 ### 6.3. Gerar Código da Spec no Build
 
 ```dockerfile
-FROM node:18-alpine AS generator
+FROM node:20-alpine AS generator
 
 WORKDIR /app
 
@@ -1021,7 +1021,7 @@ RUN npm install -g @openapitools/openapi-generator-cli && \
 ### 6.4. Documentação da API na Imagem
 
 ```dockerfile
-FROM node:18-alpine
+FROM node:20-alpine
 
 WORKDIR /app
 
@@ -1040,7 +1040,7 @@ CMD ["node", "server.js"]
 
 | Estratégia | Tamanho | Segurança | Performance | Complexidade |
 |------------|---------|-----------|-------------|--------------|
-| **Single-stage + node:18** | ~1.2GB | ⚠️ Baixa | ⚠️ Média | ✅ Simples |
+| **Single-stage + node:20** | ~1.2GB | ⚠️ Baixa | ⚠️ Média | ✅ Simples |
 | **Single-stage + alpine** | ~400MB | ⚠️ Média | ✅ Boa | ✅ Simples |
 | **Multi-stage + alpine** | ~150MB | ✅ Alta | ✅ Boa | ⚠️ Média |
 | **Multi-stage + distroless** | ~120MB | ✅ Muito Alta | ✅ Ótima | ⚠️ Complexa |

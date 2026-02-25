@@ -260,7 +260,7 @@ autenticação JWT, refresh tokens, validação de email, hash de senha com bcry
 usando 12 rounds, rate limiting de 100 requisições por 15 minutos, paginação 
 com cursor, filtros por nome e email, ordenação por data de criação, soft delete, 
 auditoria de mudanças, logs estruturados, testes unitários, testes de integração, 
-testes E2E, documentação OpenAPI 3.0, exemplos de requisição e resposta, 
+testes E2E, documentação OpenAPI 3.1, exemplos de requisição e resposta, 
 tratamento de erros com códigos HTTP apropriados, validação de input com Zod...
 [continua por 500 palavras]
 ```
@@ -270,7 +270,7 @@ tratamento de erros com códigos HTTP apropriados, validação de input com Zod.
 #### ✅ Bom: Prompt Estruturado e Conciso
 
 ```
-Você: Crie spec OpenAPI 3.0 para API de usuários
+Você: Crie spec OpenAPI 3.1 para API de usuários
 
 Requisitos:
 - CRUD completo

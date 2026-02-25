@@ -22,7 +22,7 @@ Esta metodologia ganha poder exponencial quando combinada com IA. Ferramentas co
 - **Gerar código** (implementações, clientes, testes) a partir da spec
 - **Criar documentação** e exemplos automaticamente
 
-Veja o guia completo em [AI-Enhanced SDD](docs/ai-enhanced-sdd.md).
+Veja o guia completo em [AI-Enhanced SDD](docs/ai-ides/ai-enhanced-sdd.md).
 
 ### Por que SDD na era da IA generativa?
 
@@ -141,6 +141,32 @@ A documentação detalhada pode ser encontrada na pasta `docs/`. Veja o [índice
 - **[RAG, MCP e Agents](docs/advanced/rag-mcp-agents.md)**: Técnicas avançadas de IA
 - **[Biblioteca de Prompts](docs/advanced/prompts-library.md)**: Prompts testados para cada fase
 
+### Governança, Manutenção e Exemplos
+
+#### 📖 Governança
+- **[READING_MAP.md](docs/READING_MAP.md)**: Mapa de leitura personalizado para 5 personas (Product Manager, Arquiteto, Engenheiro, Tech Lead, Gestor de Projeto) com trajetos de 4-25 horas
+- **[MAINTENANCE.md](docs/MAINTENANCE.md)**: Governança, matriz de proprietários, cadência de atualizações, checklist de qualidade pré-merge e processos
+
+#### 🎯 Especificações e Templates
+- **[ks/SPEC_TEMPLATE.md](ks/SPEC_TEMPLATE.md)**: Template agnóstico master para especificações (5000+ linhas), cobrindo REST, AsyncAPI, GraphQL, gRPC com ejemplos práticos
+- **[ks/services/](ks/services/)**: Templates de arquitetura de serviços
+  - [Node.js/Express/TypeScript](ks/services/node/README.md)
+  - [Java/Spring Boot 3.x](ks/services/java/README.md)
+  - [Python/FastAPI async](ks/services/python/README.md)
+- **[ks/specs/](ks/specs/)**: Exemplos de especificações em múltiplos formatos
+  - [REST API - OpenAPI 3.1](ks/specs/01-rest-orders-api.yaml)
+  - [Event-Driven - AsyncAPI 2.6](ks/specs/02-async-order-events.yaml)
+  - [Query - GraphQL SDL](ks/specs/03-graphql-product-catalog.graphql)
+  - [RPC - gRPC Proto3](ks/specs/04-grpc-payment-service.proto)
+
+#### 📦 Exemplo Completo (Spec-by-Design)
+- **[examples/orders-migration/](examples/orders-migration/)**
+  - [SPEC.md](examples/orders-migration/SPEC.md): Especificação ground truth (5500+ linhas)
+  - [spec/orders-openapi.yaml](examples/orders-migration/spec/orders-openapi.yaml): Contrato OpenAPI 3.1
+  - [HOW_TO_USE_SPEC.md](examples/orders-migration/HOW_TO_USE_SPEC.md): Guia de implementação com prompts de IA
+  - [docker-compose.yml](examples/orders-migration/docker-compose.yml): Orquestração (PostrgreSQL + Node.js)
+  - [scripts/init-db.sql](examples/orders-migration/scripts/init-db.sql): Schema do banco de dados
+
 ## 🏗️ Estrutura do Projeto
 
 ```text
@@ -165,10 +191,21 @@ A documentação detalhada pode ser encontrada na pasta `docs/`. Veja o [índice
 
 ## 🚀 Quick Start
 
-1. **Explore a documentação**: Comece por [Conceitos Fundamentais](docs/fundamentals/concepts.md)
-2. **Entenda o fluxo**: Veja o [Workflow SDD](docs/fundamentals/workflow.md)
-3. **Use os prompts**: Aplique os prompts da [biblioteca](docs/advanced/prompts-library.md) no seu projeto
-4. **Experimente com IA**: Siga o guia [AI-Enhanced SDD](docs/ai-ides/ai-enhanced-sdd.md)
+1. **Escolha seu caminho**: Consulte o [Mapa de Leitura (READING_MAP)](docs/READING_MAP.md) para encontrar o trajeto personalizado para sua função (Product Manager, Arquiteto, Engenheiro, Tech Lead, Gestor de Projeto)
+2. **Explore a documentação**: Comece por [Conceitos Fundamentais](docs/fundamentals/concepts.md)
+3. **Entenda o fluxo**: Veja o [Workflow SDD](docs/fundamentals/workflow.md)
+4. **Veja um exemplo prático**: Consulte o [Exemplo Completo: Orders Migration](examples/orders-migration/README.md) (spec, OpenAPI, docker-compose, scripts)
+5. **Use a template**: Comece sua spec com a [Template Master de Especificações](ks/SPEC_TEMPLATE.md)
+6. **Use os prompts**: Aplique os prompts da [biblioteca](docs/advanced/prompts-library.md) no seu projeto
+7. **Experimente com IA**: Siga o guia [AI-Enhanced SDD](docs/ai-ides/ai-enhanced-sdd.md)
+
+## 📋 Como usar este repositório
+
+- **Se você é novo(a)**: Comece pelo [READING_MAP](docs/READING_MAP.md) e escolha o trajeto para sua função
+- **Se você vai implementar specs**: Use a [SPEC_TEMPLATE.md](ks/SPEC_TEMPLATE.md) como ponto de partida
+- **Se você vai evoluir a documentação**: Consulte o [MAINTENANCE.md](docs/MAINTENANCE.md) para entender a governança, proprietários, cadência de atualizações e checklist de qualidade
+- **Se você busca exemplos de arquitetura**: Veja os templates em [ks/services/](ks/services/) (Node.js, Java, Python)
+- **Se você quer exemplos de specs**: Explore os formatos em [ks/specs/](ks/specs/) (OpenAPI, AsyncAPI, GraphQL, gRPC)
 
 ## 🛠️ Ferramentas Recomendadas
 
@@ -208,8 +245,8 @@ A documentação detalhada pode ser encontrada na pasta `docs/`. Veja o [índice
 - **[Design-First API Development](https://apisyouwonthate.com/blog/api-design-first-vs-code-first)**: APIs You Won't Hate - comparação detalhada
 - **[Contract-Driven Development](https://martinfowler.com/bliki/ContractTest.html)**: Martin Fowler sobre testes de contrato
 - **[Specification by Example](https://gojko.net/books/specification-by-example/)**: Livro de Gojko Adzic sobre especificações executáveis
- - **[Kiro: IDE Agentic para SDD](docs/kiro-overview.md)**: Visão geral do Kiro e relação com Spec-Driven Development
- - **[Tessl: Plataforma AI-Native orientada a Especificações](docs/tessl-overview.md)**: Visão geral do Tessl e sua abordagem spec-driven
+ - **[Kiro: IDE Agentic para SDD](docs/tools/kiro-overview.md)**: Visão geral do Kiro e relação com Spec-Driven Development
+ - **[Tessl: Plataforma AI-Native orientada a Especificações](docs/tools/tessl-overview.md)**: Visão geral do Tessl e sua abordagem spec-driven
 
 ### Especificações e Padrões
 
@@ -272,7 +309,7 @@ A documentação detalhada pode ser encontrada na pasta `docs/`. Veja o [índice
 
 ### Vídeos e Cursos
 
-- **[OpenAPI 3.0 Tutorial](https://www.youtube.com/watch?v=6kwmW_p_Tig)**: Tutorial completo no YouTube
+- **[OpenAPI 3.1 Tutorial](https://www.youtube.com/watch?v=6kwmW_p_Tig)**: Tutorial completo no YouTube
 - **[API Design Best Practices](https://www.youtube.com/watch?v=_YlYuNMTCc8)**: Palestra Google Cloud
 - **[Contract Testing with Pact](https://www.youtube.com/watch?v=h-79QmIV824)**: Workshop prático
 

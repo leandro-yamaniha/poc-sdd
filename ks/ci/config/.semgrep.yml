@@ -1,0 +1,236 @@
+# Custom Semgrep Rules for SDD Projects
+# Purpose: Detect SDD-specific anti-patterns and security issues
+# Usage: semgrep --config .semgrep.yml
+
+rules:
+  # ============================================================================
+  # NODE.JS / TYPESCRIPT RULES
+  # ============================================================================
+  - id: no-direct-db-queries-in-controllers
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $CONTROLLER.$METHOD = async ($REQ, $RES) => {
+                ...
+                $DB.query(...)
+                ...
+              }
+          - pattern: |
+              $CONTROLLER.$METHOD = ($REQ, $RES) => {
+                ...
+                $DB.query(...)
+                ...
+              }
+    message: "Controllers should not contain direct database queries. Use repository/service layer instead (SDD principle: separation of concerns)"
+    languages: [javascript, typescript]
+    severity: WARNING
+    metadata:
+      category: sdd-architecture
+      confidence: HIGH
+
+  - id: missing-openapi-validation
+    patterns:
+      - pattern: |
+          app.use($MIDDLEWARE)
+      - pattern-not: |
+          app.use(openapiValidator(...))
+    message: "Express app should use OpenAPI validation middleware (SDD principle: spec-first validation)"
+    languages: [javascript, typescript]
+    severity: WARNING
+    metadata:
+      category: sdd-validation
+      confidence: MEDIUM
+
+  - id: hardcoded-api-url
+    pattern-either:
+      - pattern: |
+          const $URL = "http://..."
+      - pattern: |
+          const $URL = "https://..."
+      - pattern: |
+          let $URL = "http://..."
+      - pattern: |
+          let $URL = "https://..."
+    message: "Hardcoded API URLs detected. Use environment variables or config files"
+    languages: [javascript, typescript]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-798"
+
+  # ============================================================================
+  # PYTHON / FASTAPI RULES
+  # ============================================================================
+  - id: fastapi-missing-response-model
+    patterns:
+      - pattern: |
+          @$ROUTER.$METHOD($PATH)
+          async def $FUNC(...):
+            ...
+      - pattern-not: |
+          @$ROUTER.$METHOD($PATH, response_model=$MODEL)
+          async def $FUNC(...):
+            ...
+    message: "FastAPI endpoint should have response_model defined (SDD principle: spec-driven responses)"
+    languages: [python]
+    severity: WARNING
+    metadata:
+      category: sdd-validation
+      confidence: HIGH
+
+  - id: python-sql-injection
+    patterns:
+      - pattern-either:
+          - pattern: |
+              $DB.execute(f"... {$VAR} ...")
+          - pattern: |
+              $DB.execute("... " + $VAR + " ...")
+          - pattern: |
+              $DB.execute("... %s ..." % $VAR)
+    message: "Potential SQL injection. Use parameterized queries"
+    languages: [python]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-89"
+      owasp: "A03:2021 - Injection"
+
+  - id: fastapi-missing-dependency-injection
+    patterns:
+      - pattern: |
+          @$ROUTER.$METHOD($PATH)
+          async def $FUNC(...):
+            ...
+            $DB = get_db()
+            ...
+      - pattern-not: |
+          @$ROUTER.$METHOD($PATH)
+          async def $FUNC(..., db: Session = Depends(get_db)):
+            ...
+    message: "Use FastAPI dependency injection for database sessions"
+    languages: [python]
+    severity: WARNING
+    metadata:
+      category: sdd-architecture
+      confidence: MEDIUM
+
+  # ============================================================================
+  # JAVA / SPRING BOOT RULES
+  # ============================================================================
+  - id: spring-missing-validation
+    patterns:
+      - pattern: |
+          @$MAPPING
+          public $TYPE $METHOD(@RequestBody $BODY $VAR) {
+            ...
+          }
+      - pattern-not: |
+          @$MAPPING
+          public $TYPE $METHOD(@RequestBody @Valid $BODY $VAR) {
+            ...
+          }
+    message: "Request body should have @Valid annotation (SDD principle: spec-driven validation)"
+    languages: [java]
+    severity: WARNING
+    metadata:
+      category: sdd-validation
+      confidence: HIGH
+
+  - id: spring-sql-injection
+    patterns:
+      - pattern-either:
+          - pattern: |
+              jdbcTemplate.query("... " + $VAR + " ...", ...)
+          - pattern: |
+              entityManager.createQuery("... " + $VAR + " ...")
+    message: "Potential SQL injection. Use parameterized queries"
+    languages: [java]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-89"
+      owasp: "A03:2021 - Injection"
+
+  # ============================================================================
+  # SECURITY RULES (CROSS-LANGUAGE)
+  # ============================================================================
+  - id: hardcoded-secrets
+    pattern-either:
+      - pattern: |
+          $VAR = "... password=... ..."
+      - pattern: |
+          $VAR = "... api_key=... ..."
+      - pattern: |
+          $VAR = "... secret=... ..."
+      - pattern: |
+          $VAR = "... token=... ..."
+    message: "Potential hardcoded secret detected. Use environment variables or secret management"
+    languages: [javascript, typescript, python, java]
+    severity: ERROR
+    metadata:
+      category: security
+      cwe: "CWE-798"
+      owasp: "A07:2021 - Identification and Authentication Failures"
+
+  - id: missing-auth-check
+    patterns:
+      - pattern-either:
+          - pattern: |
+              @$ROUTER.$METHOD($PATH)
+              async def $FUNC(...):
+                ...
+          - pattern: |
+              app.$METHOD($PATH, ($REQ, $RES) => {
+                ...
+              })
+      - pattern-not-inside: |
+          @$AUTH_DECORATOR
+          ...
+      - pattern-not-inside: |
+          if ($AUTH_CHECK) { ... }
+    message: "Endpoint may be missing authentication check (review security requirements)"
+    languages: [javascript, typescript, python]
+    severity: WARNING
+    metadata:
+      category: security
+      confidence: LOW
+
+  # ============================================================================
+  # SDD-SPECIFIC ANTI-PATTERNS
+  # ============================================================================
+  - id: sdd-missing-spec-reference
+    patterns:
+      - pattern-regex: "(TODO|FIXME|HACK):.*spec"
+    message: "Code references missing or incomplete spec. Resolve before merge"
+    languages: [javascript, typescript, python, java]
+    severity: WARNING
+    metadata:
+      category: sdd-workflow
+      confidence: HIGH
+
+  - id: sdd-vibe-coding-comment
+    patterns:
+      - pattern-regex: "(?i)(will implement later|not sure|maybe|probably|guess)"
+    message: "Uncertain implementation comment detected (vibe coding anti-pattern). Define clear spec"
+    languages: [javascript, typescript, python, java]
+    severity: INFO
+    metadata:
+      category: sdd-workflow
+      confidence: MEDIUM
+
+  # ============================================================================
+  # PERFORMANCE
+  # ============================================================================
+  - id: n-plus-one-query
+    patterns:
+      - pattern: |
+          for $ITEM in $ITEMS:
+            ...
+            $DB.query(...)
+            ...
+    message: "Potential N+1 query problem. Use eager loading or batch queries"
+    languages: [python, javascript, typescript]
+    severity: WARNING
+    metadata:
+      category: performance
+      confidence: MEDIUM
